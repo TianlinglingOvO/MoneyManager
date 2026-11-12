@@ -614,51 +614,59 @@ export class MattersRepository {
     );
   }
 
+  /**
+   * The part every new loan shares: pick the funds account or the ledger link (never both),
+   * insert the loan, reconcile account movements and audit. Runs inside the caller's transaction.
+   */
+  private insertLoan(borrowerId: string, input: Omit<LoanInput, "borrowerId">, options: IdempotencyOptions): Loan {
+    const accountId = this.resolveMatterAccount("expense", input.localDate, input.accountId);
+    if (accountId && input.ledgerLink?.mode && input.ledgerLink.mode !== "none") {
+      throw new ConflictError("启用资金追踪后的借款不能再创建普通支出账目");
+    }
+    const link = accountId
+      ? { mode: "none" as const, transactionId: null, amountMinor: null }
+      : this.getLedgerLinkTransaction(input.ledgerLink, "expense", input.principalMinor, "CNY", input.localDate);
+    const now = new Date().toISOString();
+    const id = randomUUID();
+    this.database
+      .prepare(
+        `INSERT INTO loans(
+      id, borrower_id, principal_minor, local_date, purpose, note, ledger_link_mode,
+      ledger_transaction_id, account_id, created_at, updated_at, deleted_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
+      )
+      .run(
+        id,
+        borrowerId,
+        input.principalMinor,
+        input.localDate,
+        input.purpose?.trim() || null,
+        input.note?.trim() || null,
+        link.mode,
+        link.transactionId,
+        accountId,
+        now,
+        now
+      );
+    this.reconcileLoanFunds(id, options.idempotencyKey);
+    this.audit(options.actor ?? "user", "loan.create", "loan", id, [
+      "borrowerId",
+      "principalMinor",
+      "localDate",
+      "purpose",
+      "note",
+      "ledgerLink",
+      "accountId"
+    ]);
+    return this.getLoan(id);
+  }
+
   createLoan(rawInput: LoanInput, options: IdempotencyOptions = {}): Loan {
     const input = loanInputSchema.parse(rawInput);
     return this.executeIdempotent(options, "loan.create", input, () => {
       const borrower = this.getBorrower(input.borrowerId, false);
       if (borrower.isArchived) throw new ConflictError("停用的借款人不能新增借款");
-      const accountId = this.resolveMatterAccount("expense", input.localDate, input.accountId);
-      if (accountId && input.ledgerLink?.mode && input.ledgerLink.mode !== "none") {
-        throw new ConflictError("启用资金追踪后的借款不能再创建普通支出账目");
-      }
-      const link = accountId
-        ? { mode: "none" as const, transactionId: null, amountMinor: null }
-        : this.getLedgerLinkTransaction(input.ledgerLink, "expense", input.principalMinor, "CNY", input.localDate);
-      const now = new Date().toISOString();
-      const id = randomUUID();
-      this.database
-        .prepare(
-          `INSERT INTO loans(
-        id, borrower_id, principal_minor, local_date, purpose, note, ledger_link_mode,
-        ledger_transaction_id, account_id, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
-        )
-        .run(
-          id,
-          input.borrowerId,
-          input.principalMinor,
-          input.localDate,
-          input.purpose?.trim() || null,
-          input.note?.trim() || null,
-          link.mode,
-          link.transactionId,
-          accountId,
-          now,
-          now
-        );
-      this.reconcileLoanFunds(id, options.idempotencyKey);
-      this.audit(options.actor ?? "user", "loan.create", "loan", id, [
-        "borrowerId",
-        "principalMinor",
-        "localDate",
-        "purpose",
-        "note",
-        "ledgerLink",
-        "accountId"
-      ]);
-      return this.getLoan(id);
+      return this.insertLoan(input.borrowerId, input, options);
     });
   }
 
@@ -688,46 +696,7 @@ export class MattersRepository {
         }
       }
       if (borrower.isArchived) throw new ConflictError("同名借款人已停用，请先恢复后再选择");
-      const accountId = this.resolveMatterAccount("expense", input.localDate, input.accountId);
-      if (accountId && input.ledgerLink?.mode && input.ledgerLink.mode !== "none") {
-        throw new ConflictError("启用资金追踪后的借款不能再创建普通支出账目");
-      }
-      const link = accountId
-        ? { mode: "none" as const, transactionId: null, amountMinor: null }
-        : this.getLedgerLinkTransaction(input.ledgerLink, "expense", input.principalMinor, "CNY", input.localDate);
-      const now = new Date().toISOString();
-      const id = randomUUID();
-      this.database
-        .prepare(
-          `INSERT INTO loans(
-        id, borrower_id, principal_minor, local_date, purpose, note, ledger_link_mode,
-        ledger_transaction_id, account_id, created_at, updated_at, deleted_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`
-        )
-        .run(
-          id,
-          borrower.id,
-          input.principalMinor,
-          input.localDate,
-          input.purpose?.trim() || null,
-          input.note?.trim() || null,
-          link.mode,
-          link.transactionId,
-          accountId,
-          now,
-          now
-        );
-      this.reconcileLoanFunds(id, options.idempotencyKey);
-      this.audit(options.actor ?? "user", "loan.create", "loan", id, [
-        "borrowerId",
-        "principalMinor",
-        "localDate",
-        "purpose",
-        "note",
-        "ledgerLink",
-        "accountId"
-      ]);
-      return this.getLoan(id);
+      return this.insertLoan(borrower.id, input, options);
     });
   }
   updateLoan(id: string, rawPatch: LoanPatch, options: IdempotencyOptions = {}): Loan {

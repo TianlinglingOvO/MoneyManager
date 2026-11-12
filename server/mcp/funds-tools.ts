@@ -6,6 +6,7 @@ import { ledgerDate } from "../ledger-date";
 import type { MattersRepository } from "../matters";
 import type { OpenClawControlService } from "../openclaw-control";
 import type { LedgerRepository } from "../repository";
+import type { Transaction } from "../../shared/types";
 import { amountToMinor, directRequestId as requestId, textResult } from "./shared";
 
 interface FundsToolContext {
@@ -321,6 +322,49 @@ export function registerFundsTools(
       )
   );
 
+  /**
+   * Refund and undo-refund rewrite the transaction and, when it paid for a subscription, that
+   * payment and the subscription's billing date. All three are snapshotted so OpenClaw can undo.
+   */
+  const withRefundSnapshots = (transactionId: string, change: () => Transaction) => {
+    const before = repository.getTransaction(transactionId, false);
+    const beforePayment = matters?.getPaymentByTransactionId(transactionId) ?? null;
+    const beforeSubscription = beforePayment ? (matters?.getSubscription(beforePayment.subscriptionId) ?? null) : null;
+    const after = change();
+    const afterPayment = matters?.getPaymentByTransactionId(transactionId) ?? null;
+    const afterSubscription = afterPayment ? (matters?.getSubscription(afterPayment.subscriptionId) ?? null) : null;
+    const snapshots: Array<{
+      entityType: "transaction" | "subscription_payment" | "subscription";
+      entityId: string;
+      before: Record<string, unknown> | null;
+      after: Record<string, unknown> | null;
+    }> = [
+      {
+        entityType: "transaction",
+        entityId: transactionId,
+        before: openclaw.transactionSnapshot(before),
+        after: openclaw.transactionSnapshot(after)
+      }
+    ];
+    if (beforePayment && afterPayment) {
+      snapshots.push({
+        entityType: "subscription_payment",
+        entityId: beforePayment.id,
+        before: openclaw.paymentSnapshot(beforePayment),
+        after: openclaw.paymentSnapshot(afterPayment)
+      });
+    }
+    if (beforeSubscription && afterSubscription) {
+      snapshots.push({
+        entityType: "subscription",
+        entityId: beforeSubscription.id,
+        before: openclaw.subscriptionSnapshot(beforeSubscription),
+        after: openclaw.subscriptionSnapshot(afterSubscription)
+      });
+    }
+    return { result: { transaction: after, funds: funds.summary() }, entityId: transactionId, snapshots };
+  };
+
   server.registerTool(
     "direct_refund_transaction",
     {
@@ -340,54 +384,14 @@ export function registerFundsTools(
           entityType: "transaction",
           summary: "OpenClaw 全额退款账目",
           request: { transactionId, expectedUpdatedAt, account: reference },
-          run: () => {
-            const before = repository.getTransaction(transactionId, false);
-            const beforePayment = matters?.getPaymentByTransactionId(transactionId) ?? null;
-            const beforeSubscription = beforePayment
-              ? (matters?.getSubscription(beforePayment.subscriptionId) ?? null)
-              : null;
-            const after = funds.refundTransaction(transactionId, {
-              expectedUpdatedAt,
-              requestId: idempotency,
-              accountId: reference ? resolveAccount(reference) : null
-            });
-            const afterPayment = matters?.getPaymentByTransactionId(transactionId) ?? null;
-            const afterSubscription = afterPayment
-              ? (matters?.getSubscription(afterPayment.subscriptionId) ?? null)
-              : null;
-            const snapshots: Array<{
-              entityType: "transaction" | "subscription_payment" | "subscription";
-              entityId: string;
-              before: Record<string, unknown> | null;
-              after: Record<string, unknown> | null;
-            }> = [
-              {
-                entityType: "transaction",
-                entityId: transactionId,
-                before: openclaw.transactionSnapshot(before),
-                after: openclaw.transactionSnapshot(after)
-              }
-            ];
-            if (beforePayment && afterPayment)
-              snapshots.push({
-                entityType: "subscription_payment",
-                entityId: beforePayment.id,
-                before: openclaw.paymentSnapshot(beforePayment),
-                after: openclaw.paymentSnapshot(afterPayment)
-              });
-            if (beforeSubscription && afterSubscription)
-              snapshots.push({
-                entityType: "subscription",
-                entityId: beforeSubscription.id,
-                before: openclaw.subscriptionSnapshot(beforeSubscription),
-                after: openclaw.subscriptionSnapshot(afterSubscription)
-              });
-            return {
-              result: { transaction: after, funds: funds.summary() },
-              entityId: transactionId,
-              snapshots
-            };
-          }
+          run: () =>
+            withRefundSnapshots(transactionId, () =>
+              funds.refundTransaction(transactionId, {
+                expectedUpdatedAt,
+                requestId: idempotency,
+                accountId: reference ? resolveAccount(reference) : null
+              })
+            )
         })
       )
   );
@@ -406,54 +410,14 @@ export function registerFundsTools(
           entityType: "transaction",
           summary: "OpenClaw 撤销账目退款",
           request: { transactionId, expectedUpdatedAt },
-          run: () => {
-            const before = repository.getTransaction(transactionId, false);
-            const beforePayment = matters?.getPaymentByTransactionId(transactionId) ?? null;
-            const beforeSubscription = beforePayment
-              ? (matters?.getSubscription(beforePayment.subscriptionId) ?? null)
-              : null;
-            const after = funds.undoTransactionRefund(transactionId, {
-              expectedUpdatedAt,
-              requestId: idempotency,
-              accountId: null
-            });
-            const afterPayment = matters?.getPaymentByTransactionId(transactionId) ?? null;
-            const afterSubscription = afterPayment
-              ? (matters?.getSubscription(afterPayment.subscriptionId) ?? null)
-              : null;
-            const snapshots: Array<{
-              entityType: "transaction" | "subscription_payment" | "subscription";
-              entityId: string;
-              before: Record<string, unknown> | null;
-              after: Record<string, unknown> | null;
-            }> = [
-              {
-                entityType: "transaction",
-                entityId: transactionId,
-                before: openclaw.transactionSnapshot(before),
-                after: openclaw.transactionSnapshot(after)
-              }
-            ];
-            if (beforePayment && afterPayment)
-              snapshots.push({
-                entityType: "subscription_payment",
-                entityId: beforePayment.id,
-                before: openclaw.paymentSnapshot(beforePayment),
-                after: openclaw.paymentSnapshot(afterPayment)
-              });
-            if (beforeSubscription && afterSubscription)
-              snapshots.push({
-                entityType: "subscription",
-                entityId: beforeSubscription.id,
-                before: openclaw.subscriptionSnapshot(beforeSubscription),
-                after: openclaw.subscriptionSnapshot(afterSubscription)
-              });
-            return {
-              result: { transaction: after, funds: funds.summary() },
-              entityId: transactionId,
-              snapshots
-            };
-          }
+          run: () =>
+            withRefundSnapshots(transactionId, () =>
+              funds.undoTransactionRefund(transactionId, {
+                expectedUpdatedAt,
+                requestId: idempotency,
+                accountId: null
+              })
+            )
         })
       )
   );

@@ -16,6 +16,7 @@ No behaviour, API, MCP tool, or database change in this section.
 - `server/app.ts` is now only the composition root. REST handlers moved to `server/routes/` (ledger, funds, budgets, matters, system), the service graph is built in `server/services.ts`, and the first-run timezone write moved from a route into `server/settings.ts`.
 - `server/mcp.ts` (about 1,700 lines) became `server/mcp/`, with one file per tool domain plus the transport. Tool names, descriptions, and registration order are unchanged.
 - Five copies of “today in the ledger timezone”, two copies of the stable request hash, and two CSV builders were replaced by `server/ledger-date.ts`, `server/stable-hash.ts`, `server/csv.ts`, and `server/exports.ts`.
+- The two loan-creation paths (existing borrower, new borrower) share one insert method, and the MCP refund and undo-refund tools share one snapshot helper, instead of carrying 30–40 identical lines each.
 - The Matters page (15 components in one file) is split into `src/pages/matters/`, one file per tab and per form; the Funds page moved its activation panel and forms to `src/pages/funds/`. Amount-input formatting and URL date checks are shared from `src/utils.ts`.
 
 ### Tooling
