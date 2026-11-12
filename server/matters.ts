@@ -1,7 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 import { createHash, randomUUID } from "node:crypto";
 import type { z } from "zod";
-import type { Express, Request, Response, NextFunction } from "express";
 import type {
   Borrower,
   LedgerLink,
@@ -38,21 +37,23 @@ import {
 } from "../shared/schemas";
 import type { FundsService } from "./funds";
 import { ConflictError, NotFoundError } from "./errors";
+import { minorToDecimal, toCsv } from "./csv";
+import { ledgerDate, resolveTimezone, type TimezoneSource } from "./ledger-date";
 import { LedgerRepository } from "./repository";
 
-type BorrowerInput = z.infer<typeof borrowerInputSchema>;
+export type BorrowerInput = z.infer<typeof borrowerInputSchema>;
 type BorrowerPatch = z.infer<typeof borrowerPatchSchema>;
 type MatterQuery = z.infer<typeof matterQuerySchema>;
 type LoanInput = z.infer<typeof loanInputSchema>;
-type LoanCreateInput = z.infer<typeof loanCreateInputSchema>;
+export type LoanCreateInput = z.infer<typeof loanCreateInputSchema>;
 type LoanPatch = z.infer<typeof loanPatchSchema>;
-type RepaymentInput = z.infer<typeof repaymentInputSchema>;
+export type RepaymentInput = z.infer<typeof repaymentInputSchema>;
 type RepaymentPatch = z.infer<typeof repaymentPatchSchema>;
-type SubscriptionInput = z.infer<typeof subscriptionInputSchema>;
+export type SubscriptionInput = z.infer<typeof subscriptionInputSchema>;
 type SubscriptionPatch = z.infer<typeof subscriptionPatchSchema>;
-type PaymentInput = z.infer<typeof subscriptionPaymentInputSchema>;
+export type PaymentInput = z.infer<typeof subscriptionPaymentInputSchema>;
 type PaymentPatch = z.infer<typeof subscriptionPaymentPatchSchema>;
-type PlanInput = z.input<typeof planInputSchema>;
+export type PlanInput = z.input<typeof planInputSchema>;
 type PlanPatch = z.input<typeof planPatchSchema>;
 type PlanCompleteInput = z.input<typeof planCompleteSchema>;
 type PlanQuery = z.input<typeof planQuerySchema>;
@@ -159,17 +160,6 @@ interface PaymentRow {
   deleted_at: string | null;
 }
 
-function todayInTimezone(timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
 function daysInMonth(year: number, monthIndex: number): number {
   return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
 }
@@ -197,9 +187,14 @@ export class MattersRepository {
   constructor(
     private readonly database: DatabaseSync,
     private readonly ledger: LedgerRepository,
-    private readonly timezone = "Asia/Shanghai",
+    private readonly timezone: TimezoneSource = "Asia/Shanghai",
     private readonly funds: FundsService | null = null
   ) {}
+
+  /** Today in the ledger timezone, read live so a timezone change applies without a restart. */
+  private today(): string {
+    return ledgerDate(resolveTimezone(this.timezone));
+  }
 
   private transaction<T>(work: () => T): T {
     const savepoint = `matter_${randomUUID().replaceAll("-", "")}`;
@@ -466,7 +461,7 @@ export class MattersRepository {
       id: string; principal_minor: number; local_date: string; account_id: string | null; deleted_at: string | null;
     } | undefined;
     if (!row) {
-      this.funds.reconcileSource("loan", id, new Map(), todayInTimezone(this.timezone), requestId);
+      this.funds.reconcileSource("loan", id, new Map(), this.today(), requestId);
       return;
     }
     const startedOn = this.funds.startedOn();
@@ -490,7 +485,7 @@ export class MattersRepository {
         deleted_at: string | null; loan_deleted_at: string | null;
       } | undefined;
     if (!row) {
-      this.funds.reconcileSource("loan_repayment", id, new Map(), todayInTimezone(this.timezone), requestId);
+      this.funds.reconcileSource("loan_repayment", id, new Map(), this.today(), requestId);
       return;
     }
     const startedOn = this.funds.startedOn();
@@ -748,7 +743,7 @@ export class MattersRepository {
     return row ? { amountMinor: Number(row.amount_minor), accountAmountMinor: row.account_amount_minor == null ? null : Number(row.account_amount_minor) } : null;
   }
 
-  private subscriptionState(row: SubscriptionRow, today = todayInTimezone(this.timezone)): Subscription["renewalState"] {
+  private subscriptionState(row: SubscriptionRow, today = this.today()): Subscription["renewalState"] {
     if (row.status === "paused") return "paused";
     if (row.status === "cancelled") return "cancelled";
     if (!row.next_billing_date) return "active";
@@ -795,7 +790,7 @@ export class MattersRepository {
     };
   }
 
-  listSubscriptions(rawQuery: Partial<MatterQuery> & { subscriptionStatus?: "active" | "paused" | "cancelled" } = {}, today = todayInTimezone(this.timezone)): { items: Subscription[]; total: number; page: number; pageSize: number } {
+  listSubscriptions(rawQuery: Partial<MatterQuery> & { subscriptionStatus?: "active" | "paused" | "cancelled" } = {}, today = this.today()): { items: Subscription[]; total: number; page: number; pageSize: number } {
     const query = matterQuerySchema.parse(rawQuery);
     this.purgeExpiredTrash();
     const clauses: string[] = [];
@@ -812,7 +807,7 @@ export class MattersRepository {
     return { items: rows.map((row) => this.subscriptionFromRow(row, query.status !== "active", today)), total: Number(count.count), page: query.page, pageSize: query.pageSize };
   }
 
-  getSubscription(id: string, includeDeleted = true, today = todayInTimezone(this.timezone)): Subscription {
+  getSubscription(id: string, includeDeleted = true, today = this.today()): Subscription {
     const deleted = includeDeleted ? "" : " AND s.deleted_at IS NULL";
     const row = this.database.prepare(`SELECT s.* FROM subscriptions s WHERE s.id = ?${deleted}`).get(id) as unknown as SubscriptionRow | undefined;
     if (!row) throw new NotFoundError("订阅不存在");
@@ -1002,7 +997,7 @@ export class MattersRepository {
     return { totalLentMinor: Number(row.total_lent), totalRepaidMinor: Number(row.total_repaid), outstandingMinor: Math.max(0, Number(row.total_lent) - Number(row.total_repaid)), borrowerCount: Number(row.borrower_count), openLoanCount: Number(row.open_loans) };
   }
 
-  subscriptionSummary(today = todayInTimezone(this.timezone)): SubscriptionSummary {
+  subscriptionSummary(today = this.today()): SubscriptionSummary {
     const list = this.allPages((page) => this.listSubscriptions({ page, pageSize: 100, status: "active" }, today));
     const dueItems = list.filter((item) => item.renewalState === "due" || item.renewalState === "overdue");
     const upcoming = list.filter((item) => item.renewalState === "upcoming").slice(0, 10);
@@ -1017,7 +1012,7 @@ export class MattersRepository {
     return { activeCount: running.length, attentionCount: dueItems.length, dueCount: dueItems.length, confirmCount, upcomingCount: upcoming.length, upcoming: [...dueItems.slice(0, 10), ...upcoming].slice(0, 10), currencies, monthlyEquivalent };
   }
 
-  private planAttentionState(row: PlanRow, today = todayInTimezone(this.timezone)): PlanAttentionState {
+  private planAttentionState(row: PlanRow, today = this.today()): PlanAttentionState {
     if (row.status !== "open" || row.deleted_at || !row.due_date) return "none";
     if (row.due_date < today) return "overdue";
     const due = new Date(`${today}T00:00:00Z`);
@@ -1047,7 +1042,7 @@ export class MattersRepository {
     };
   }
 
-  listPlans(rawQuery: Partial<PlanQuery> = {}, today = todayInTimezone(this.timezone)): { items: Plan[]; total: number; page: number; pageSize: number } {
+  listPlans(rawQuery: Partial<PlanQuery> = {}, today = this.today()): { items: Plan[]; total: number; page: number; pageSize: number } {
     const query = planQuerySchema.parse(rawQuery);
     this.purgeExpiredTrash();
     const clauses: string[] = [];
@@ -1069,7 +1064,7 @@ export class MattersRepository {
     return { items: rows.map((row) => this.planFromRow(row, today)), total: Number(count.count), page: query.page, pageSize: query.pageSize };
   }
 
-  getPlan(id: string, includeDeleted = true, today = todayInTimezone(this.timezone)): Plan {
+  getPlan(id: string, includeDeleted = true, today = this.today()): Plan {
     const deleted = includeDeleted ? "" : " AND deleted_at IS NULL";
     const row = this.database.prepare(`SELECT * FROM plans WHERE id = ?${deleted}`).get(id) as unknown as PlanRow | undefined;
     if (!row) throw new NotFoundError("计划不存在");
@@ -1133,7 +1128,7 @@ export class MattersRepository {
     if (current.status !== "open") throw new ConflictError("只有未完成的计划可以勾选完成");
     if (current.ledgerLink.mode !== "none") throw new ConflictError("这项计划已经入账");
     const amountMinor = input.amountMinor ?? current.amountMinor;
-    const paidDate = input.localDate ?? todayInTimezone(this.timezone);
+    const paidDate = input.localDate ?? this.today();
     const note = input.note === undefined ? current.note : input.note?.trim() || null;
     return this.executeIdempotent(options, "plan.complete", { id, input }, () => {
       let link: { mode: "none" | "existing" | "create"; transactionId: string | null; amountMinor: number | null } = {
@@ -1189,7 +1184,7 @@ export class MattersRepository {
     });
   }
 
-  planSummary(today = todayInTimezone(this.timezone)): PlanSummary {
+  planSummary(today = this.today()): PlanSummary {
     const list = this.allPages((page) => this.listPlans({ page, pageSize: 100, status: "active" }, today));
     const openItems = list.filter((item) => item.status === "open");
     const dueItems = openItems.filter((item) => item.attentionState === "due");
@@ -1206,12 +1201,11 @@ export class MattersRepository {
   }
 
   exportPlansCsv(): string {
-    const cell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows = [
       ["标题", "待付金额（元）", "到期日", "提醒天数", "状态", "完成日期", "关联账目", "备注"],
       ...this.allPages((page) => this.listPlans({ status: "all", page, pageSize: 100 })).map((plan) => [
         plan.title,
-        plan.amountMinor == null ? "" : (plan.amountMinor / 100).toFixed(2),
+        plan.amountMinor == null ? "" : minorToDecimal(plan.amountMinor),
         plan.dueDate,
         plan.reminderDays,
         plan.status,
@@ -1220,7 +1214,7 @@ export class MattersRepository {
         plan.note
       ])
     ];
-    return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
+    return toCsv(rows);
   }
 
   exportData(): Record<string, unknown> {
@@ -1244,22 +1238,20 @@ export class MattersRepository {
   }
 
   exportLoansCsv(): string {
-    const cell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows = [
       ["借款人", "借出日期", "借出金额（元）", "已还金额（元）", "未还金额（元）", "状态", "用途", "备注"],
-      ...this.allPages((page) => this.listLoans({ status: "all", page, pageSize: 100 })).map((loan) => [loan.borrowerName, loan.localDate, (loan.principalMinor / 100).toFixed(2), (loan.repaidMinor / 100).toFixed(2), (loan.outstandingMinor / 100).toFixed(2), loan.status, loan.purpose, loan.note])
+      ...this.allPages((page) => this.listLoans({ status: "all", page, pageSize: 100 })).map((loan) => [loan.borrowerName, loan.localDate, minorToDecimal(loan.principalMinor), minorToDecimal(loan.repaidMinor), minorToDecimal(loan.outstandingMinor), loan.status, loan.purpose, loan.note])
     ];
-    return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
+    return toCsv(rows);
   }
 
   exportSubscriptionsCsv(): string {
-    const cell = (value: unknown) => `"${String(value ?? "").replaceAll('"', '""')}"`;
     const rows: unknown[][] = [["订阅名称", "套餐", "币种", "常规金额", "周期", "下次续费", "状态", "付款日期", "付款金额", "付款类型"]];
     for (const subscription of this.allPages((page) => this.listSubscriptions({ status: "all", page, pageSize: 100 }))) {
-      if (subscription.payments.length === 0) rows.push([subscription.name, subscription.plan, subscription.currency, (subscription.recurringAmountMinor / 100).toFixed(2), subscription.cycle, subscription.nextBillingDate, subscription.status, "", "", ""]);
-      else for (const payment of subscription.payments) rows.push([subscription.name, subscription.plan, payment.currency, (subscription.recurringAmountMinor / 100).toFixed(2), subscription.cycle, subscription.nextBillingDate, subscription.status, payment.localDate, (payment.amountMinor / 100).toFixed(2), payment.paymentType]);
+      if (subscription.payments.length === 0) rows.push([subscription.name, subscription.plan, subscription.currency, minorToDecimal(subscription.recurringAmountMinor), subscription.cycle, subscription.nextBillingDate, subscription.status, "", "", ""]);
+      else for (const payment of subscription.payments) rows.push([subscription.name, subscription.plan, payment.currency, minorToDecimal(subscription.recurringAmountMinor), subscription.cycle, subscription.nextBillingDate, subscription.status, payment.localDate, minorToDecimal(payment.amountMinor), payment.paymentType]);
     }
-    return `\uFEFF${rows.map((row) => row.map(cell).join(",")).join("\r\n")}`;
+    return toCsv(rows);
   }
 
   purgeExpiredTrash(now = new Date()): number {
@@ -1284,208 +1276,3 @@ export class MattersRepository {
 }
 
 export { addBillingPeriod };
-
-function bodyWithoutRequestId(request: Request): Record<string, unknown> {
-  const body = request.body && typeof request.body === "object" ? request.body as Record<string, unknown> : {};
-  const { requestId: _requestId, ...rest } = body;
-  return rest;
-}
-
-function normalizeLoanBody(request: Request): Record<string, unknown> {
-  const body = bodyWithoutRequestId(request);
-  if (body.principalMinor === undefined && body.amountMinor !== undefined) body.principalMinor = body.amountMinor;
-  if (body.localDate === undefined && body.lentDate !== undefined) body.localDate = body.lentDate;
-  delete body.amountMinor;
-  delete body.lentDate;
-  return body;
-}
-
-function normalizeSubscriptionBody(request: Request): Record<string, unknown> {
-  const body = bodyWithoutRequestId(request);
-  if (body.recurringAmountMinor === undefined && body.priceMinor !== undefined) body.recurringAmountMinor = body.priceMinor;
-  if (body.customDays === undefined && body.cycleDays !== undefined) body.customDays = body.cycleDays;
-  if (body.nextBillingDate === undefined && body.nextRenewalDate !== undefined) body.nextBillingDate = body.nextRenewalDate;
-  if (body.website === undefined && body.url !== undefined) body.website = body.url;
-  if (body.initialPayment === undefined && body.initialPriceMinor !== undefined && body.initialPriceMinor !== null) {
-    body.initialPayment = { amountMinor: body.initialPriceMinor, currency: body.currency, localDate: body.startDate, paymentType: "initial" };
-  }
-  delete body.priceMinor;
-  delete body.initialPriceMinor;
-  delete body.cycleDays;
-  delete body.nextRenewalDate;
-  delete body.url;
-  return body;
-}
-
-function normalizePlanBody(request: Request): Record<string, unknown> {
-  const body = bodyWithoutRequestId(request);
-  if (body.dueDate === "") body.dueDate = null;
-  if (body.amountMinor === "") body.amountMinor = null;
-  return body;
-}
-
-function normalizePaymentBody(request: Request): Record<string, unknown> {
-  const body = bodyWithoutRequestId(request);
-  if (body.localDate === undefined && body.paidDate !== undefined) body.localDate = body.paidDate;
-  if (body.ledgerLink === undefined && body.actualCnyAmountMinor !== undefined) {
-    // The UI may supply the real CNY debit without a category. Keep it as a
-    // payment field; a ledger link can be selected separately when available.
-    delete body.actualCnyAmountMinor;
-  }
-  delete body.paidDate;
-  delete body.nextRenewalDate;
-  return body;
-}
-
-function matterIdempotencyKey(request: Request): string | null {
-  const header = request.header("Idempotency-Key")?.trim();
-  if (header) return header;
-  const body = request.body && typeof request.body === "object" ? request.body as Record<string, unknown> : {};
-  return typeof body.requestId === "string" ? body.requestId.trim() || null : null;
-}
-
-function matterRoute(app: Express, method: "get" | "post" | "patch" | "delete", path: string, handler: (request: Request, response: Response, next: NextFunction) => unknown): void {
-  app[method](path, (request, response, next) => {
-    try { handler(request, response, next); } catch (error) { next(error); }
-  });
-}
-
-export function attachMatterRoutes(app: Express, matters: MattersRepository): void {
-  matterRoute(app, "get", "/api/v1/borrowers", (request, response) => {
-    response.json({ data: matters.listBorrowers(request.query as Record<string, string>) });
-  });
-  matterRoute(app, "post", "/api/v1/borrowers", (request, response) => {
-    response.status(201).json({ data: matters.createBorrower(bodyWithoutRequestId(request) as BorrowerInput, { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "patch", "/api/v1/borrowers/:id", (request, response) => {
-    response.json({ data: matters.updateBorrower(String(request.params.id), bodyWithoutRequestId(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "delete", "/api/v1/borrowers/:id", (request, response) => {
-    const body = matters.parseDeleteInput(bodyWithoutRequestId(request));
-    response.json({ data: matters.deleteBorrower(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }, body.expectedUpdatedAt) });
-  });
-  matterRoute(app, "post", "/api/v1/borrowers/:id/restore", (request, response) => {
-    response.json({ data: matters.restoreBorrower(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-
-  matterRoute(app, "get", "/api/v1/loans/summary", (_request, response) => {
-    response.json({ data: matters.loanSummary() });
-  });
-  matterRoute(app, "get", "/api/v1/loans", (request, response) => {
-    const query = { ...(request.query as Record<string, string>), borrowerId: request.query.borrowerId as string | undefined };
-    response.json({ data: matters.listLoans(query) });
-  });
-  matterRoute(app, "post", "/api/v1/loans", (request, response) => {
-    response.status(201).json({ data: matters.createLoanForBorrowerSelection(normalizeLoanBody(request) as LoanCreateInput, { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "get", "/api/v1/loans/:id", (request, response) => {
-    response.json({ data: matters.getLoan(String(request.params.id)) });
-  });
-  matterRoute(app, "patch", "/api/v1/loans/:id", (request, response) => {
-    response.json({ data: matters.updateLoan(String(request.params.id), normalizeLoanBody(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "delete", "/api/v1/loans/:id", (request, response) => {
-    const body = matters.parseDeleteInput(bodyWithoutRequestId(request));
-    response.json({ data: matters.deleteLoan(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }, body.expectedUpdatedAt) });
-  });
-  matterRoute(app, "post", "/api/v1/loans/:id/restore", (request, response) => {
-    response.json({ data: matters.restoreLoan(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "get", "/api/v1/loans/:id/repayments", (request, response) => {
-    response.json({ data: matters.listRepayments(String(request.params.id), request.query.status === "trash") });
-  });
-  matterRoute(app, "post", "/api/v1/loans/:id/repayments", (request, response) => {
-    response.status(201).json({ data: matters.createRepayment(String(request.params.id), bodyWithoutRequestId(request) as RepaymentInput, { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "patch", "/api/v1/loans/:id/repayments/:repaymentId", (request, response) => {
-    response.json({ data: matters.updateRepayment(String(request.params.repaymentId), bodyWithoutRequestId(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "delete", "/api/v1/loans/:id/repayments/:repaymentId", (request, response) => {
-    const body = matters.parseDeleteInput(bodyWithoutRequestId(request));
-    response.json({ data: matters.deleteRepayment(String(request.params.repaymentId), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }, body.expectedUpdatedAt) });
-  });
-  matterRoute(app, "post", "/api/v1/loans/:id/repayments/:repaymentId/restore", (request, response) => {
-    response.json({ data: matters.restoreRepayment(String(request.params.repaymentId), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-
-  matterRoute(app, "get", "/api/v1/subscriptions/summary", (_request, response) => {
-    response.json({ data: matters.subscriptionSummary() });
-  });
-  matterRoute(app, "get", "/api/v1/subscriptions", (request, response) => {
-    response.json({ data: matters.listSubscriptions(request.query as Record<string, string>) });
-  });
-  matterRoute(app, "post", "/api/v1/subscriptions", (request, response) => {
-    response.status(201).json({ data: matters.createSubscription(normalizeSubscriptionBody(request) as SubscriptionInput, { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "get", "/api/v1/subscriptions/:id", (request, response) => {
-    response.json({ data: matters.getSubscription(String(request.params.id)) });
-  });
-  matterRoute(app, "patch", "/api/v1/subscriptions/:id", (request, response) => {
-    response.json({ data: matters.updateSubscription(String(request.params.id), normalizeSubscriptionBody(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "delete", "/api/v1/subscriptions/:id", (request, response) => {
-    const body = matters.parseDeleteInput(bodyWithoutRequestId(request));
-    response.json({ data: matters.deleteSubscription(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }, body.expectedUpdatedAt) });
-  });
-  matterRoute(app, "post", "/api/v1/subscriptions/:id/restore", (request, response) => {
-    response.json({ data: matters.restoreSubscription(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "get", "/api/v1/subscriptions/:id/payments", (request, response) => {
-    response.json({ data: matters.listPayments(String(request.params.id), request.query.status === "trash") });
-  });
-  matterRoute(app, "post", "/api/v1/subscriptions/:id/payments", (request, response) => {
-    response.status(201).json({ data: matters.createPayment(String(request.params.id), normalizePaymentBody(request) as PaymentInput, { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "patch", "/api/v1/subscriptions/:id/payments/:paymentId", (request, response) => {
-    response.json({ data: matters.updatePayment(String(request.params.paymentId), normalizePaymentBody(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "delete", "/api/v1/subscriptions/:id/payments/:paymentId", (request, response) => {
-    const body = matters.parseDeleteInput(bodyWithoutRequestId(request));
-    response.json({ data: matters.deletePayment(String(request.params.paymentId), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }, body.expectedUpdatedAt) });
-  });
-  matterRoute(app, "post", "/api/v1/subscriptions/:id/payments/:paymentId/restore", (request, response) => {
-    response.json({ data: matters.restorePayment(String(request.params.paymentId), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-
-  matterRoute(app, "get", "/api/v1/plans/summary", (_request, response) => {
-    response.json({ data: matters.planSummary() });
-  });
-  matterRoute(app, "get", "/api/v1/plans", (request, response) => {
-    response.json({ data: matters.listPlans(request.query as Record<string, string>) });
-  });
-  matterRoute(app, "post", "/api/v1/plans", (request, response) => {
-    response.status(201).json({ data: matters.createPlan(normalizePlanBody(request) as PlanInput, { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "get", "/api/v1/plans/:id", (request, response) => {
-    response.json({ data: matters.getPlan(String(request.params.id)) });
-  });
-  matterRoute(app, "patch", "/api/v1/plans/:id", (request, response) => {
-    response.json({ data: matters.updatePlan(String(request.params.id), normalizePlanBody(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "post", "/api/v1/plans/:id/complete", (request, response) => {
-    response.json({ data: matters.completePlan(String(request.params.id), bodyWithoutRequestId(request), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-  matterRoute(app, "delete", "/api/v1/plans/:id", (request, response) => {
-    const body = matters.parseDeleteInput(bodyWithoutRequestId(request));
-    response.json({ data: matters.deletePlan(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }, body.expectedUpdatedAt) });
-  });
-  matterRoute(app, "post", "/api/v1/plans/:id/restore", (request, response) => {
-    response.json({ data: matters.restorePlan(String(request.params.id), { idempotencyKey: matterIdempotencyKey(request), actor: "user" }) });
-  });
-
-  matterRoute(app, "get", "/api/v1/export.loans.csv", (_request, response) => {
-    response.setHeader("Content-Type", "text/csv; charset=utf-8");
-    response.setHeader("Content-Disposition", "attachment; filename=\"money-manager-loans.csv\"");
-    response.send(matters.exportLoansCsv());
-  });
-  matterRoute(app, "get", "/api/v1/export.subscriptions.csv", (_request, response) => {
-    response.setHeader("Content-Type", "text/csv; charset=utf-8");
-    response.setHeader("Content-Disposition", "attachment; filename=\"money-manager-subscriptions.csv\"");
-    response.send(matters.exportSubscriptionsCsv());
-  });
-  matterRoute(app, "get", "/api/v1/export.plans.csv", (_request, response) => {
-    response.setHeader("Content-Type", "text/csv; charset=utf-8");
-    response.setHeader("Content-Disposition", "attachment; filename=\"money-manager-plans.csv\"");
-    response.send(matters.exportPlansCsv());
-  });
-}

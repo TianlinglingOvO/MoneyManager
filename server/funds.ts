@@ -138,6 +138,19 @@ interface AssignableTransactionRow {
 }
 
 type DesiredImpact = Map<string, number>;
+type ExportRow = Record<string, unknown>;
+
+/** Raw funds tables as written to the full JSON export and the funds CSV files. */
+export interface FundsExport {
+  enabled: boolean;
+  startedOn: string | null;
+  accounts: ExportRow[];
+  aliases: ExportRow[];
+  movements: ExportRow[];
+  transfers: ExportRow[];
+  adjustments: ExportRow[];
+  baselineTransactions: ExportRow[];
+}
 
 function normalizeAccountName(value: string): string {
   return value.normalize("NFKC").trim().replace(/\s+/g, " ").toLocaleLowerCase("zh-CN");
@@ -1216,29 +1229,29 @@ export class FundsService {
       return this.ledger.getTransaction(id);
     });
   }
-  exportData(): Record<string, unknown> {
+  exportData(): { funds: FundsExport } {
     const accounts = this.database.prepare(`SELECT id, name, icon, currency, opening_balance_minor AS openingBalanceMinor,
       opened_on AS openedOn, is_archived AS isArchived, created_at AS createdAt, updated_at AS updatedAt
-      FROM accounts ORDER BY created_at, id`).all();
+      FROM accounts ORDER BY created_at, id`).all() as ExportRow[];
     const aliases = this.database.prepare(`SELECT account_id AS accountId, alias, created_at AS createdAt
-      FROM account_aliases ORDER BY account_id, created_at, id`).all();
+      FROM account_aliases ORDER BY account_id, created_at, id`).all() as ExportRow[];
     const movements = this.database.prepare(`SELECT m.id, m.account_id AS accountId, a.currency,
       m.delta_minor AS deltaMinor, m.source_type AS sourceType, m.source_id AS sourceId,
       m.local_date AS localDate, m.request_id AS requestId, m.operation_id AS operationId,
       m.reversal_of_id AS reversalOfId, m.created_at AS createdAt
-      FROM account_movements m JOIN accounts a ON a.id = m.account_id ORDER BY m.created_at, m.rowid`).all();
+      FROM account_movements m JOIN accounts a ON a.id = m.account_id ORDER BY m.created_at, m.rowid`).all() as ExportRow[];
     const transfers = this.database.prepare(`SELECT t.id, t.from_account_id AS fromAccountId,
       t.to_account_id AS toAccountId, a.currency, t.debited_minor AS debitedMinor,
       t.credited_minor AS creditedMinor, t.fee_transaction_id AS feeTransactionId,
       t.local_date AS localDate, t.note, t.request_id AS requestId, t.created_at AS createdAt,
       t.updated_at AS updatedAt, t.deleted_at AS deletedAt FROM transfers t
-      JOIN accounts a ON a.id = t.from_account_id ORDER BY t.created_at, t.id`).all();
+      JOIN accounts a ON a.id = t.from_account_id ORDER BY t.created_at, t.id`).all() as ExportRow[];
     const adjustments = this.database.prepare(`SELECT x.id, x.account_id AS accountId, a.currency,
       x.target_balance_minor AS targetBalanceMinor, x.delta_minor AS deltaMinor, x.local_date AS localDate,
       x.note, x.request_id AS requestId, x.created_at AS createdAt, x.updated_at AS updatedAt
-      FROM account_adjustments x JOIN accounts a ON a.id = x.account_id ORDER BY x.created_at, x.id`).all();
+      FROM account_adjustments x JOIN accounts a ON a.id = x.account_id ORDER BY x.created_at, x.id`).all() as ExportRow[];
     const baselineTransactions = this.database.prepare(`SELECT transaction_id AS transactionId, captured_at AS capturedAt
-      FROM funds_baseline_transactions ORDER BY captured_at, transaction_id`).all();
+      FROM funds_baseline_transactions ORDER BY captured_at, transaction_id`).all() as ExportRow[];
     return {
       funds: {
         enabled: this.isEnabled(),

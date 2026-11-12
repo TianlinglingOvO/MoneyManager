@@ -1,5 +1,5 @@
 import type { DatabaseSync } from "node:sqlite";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import type {
   Borrower,
   Category,
@@ -23,6 +23,7 @@ import type { AppConfig } from "./config";
 import type { BudgetService, BudgetSnapshot } from "./budgets";
 import { AppError, ConflictError, NotFoundError } from "./errors";
 import type { FundsService } from "./funds";
+import { stableHash } from "./stable-hash";
 
 type EntityType = "transaction" | "category" | "proposal" | "setting"
   | "borrower" | "loan" | "loan_repayment" | "subscription" | "subscription_payment" | "budget" | "account" | "transfer" | "account_adjustment" | "plan";
@@ -79,18 +80,8 @@ function ledgerLinkValues(snapshot: Record<string, unknown>): [SqlValue, SqlValu
   return [sql(value.mode ?? "none"), sql(value.transactionId ?? null)];
 }
 
-function stableValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, item]) => [key, stableValue(item)]));
-  }
-  return value;
-}
-
 export function hashOpenClawRequest(action: string, input: unknown): string {
-  return createHash("sha256").update(JSON.stringify(stableValue({ action, input }))).digest("hex");
+  return stableHash({ action, input });
 }
 
 function mapOperation(row: OperationRow): OpenClawOperation {

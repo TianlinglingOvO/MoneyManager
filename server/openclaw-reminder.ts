@@ -1,26 +1,13 @@
 import type { DatabaseSync } from "node:sqlite";
 import type { OpenClawReminderStatus } from "../shared/types";
 import type { AppConfig } from "./config";
+import { ledgerDateTime } from "./ledger-date";
 import type { MattersRepository } from "./matters";
 
 const maxAttemptsPerDay = 6;
 const requestTimeoutMs = 25_000;
 
 type ReminderState = OpenClawReminderStatus["state"];
-
-function ledgerClock(timezone: string, now: Date): { date: string; time: string } {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23"
-  }).formatToParts(now);
-  const value = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return { date: `${value.year}-${value.month}-${value.day}`, time: `${value.hour}:${value.minute}` };
-}
 
 function normalizedTime(value: string): string {
   const match = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
@@ -88,7 +75,7 @@ export class OpenClawReminderService {
   /** Runs one scheduler tick. Returns what happened, for tests and diagnostics. */
   async tick(now = new Date()): Promise<ReminderState | "skipped"> {
     if (!this.configured) return "skipped";
-    const clock = ledgerClock(this.config.timezone, now);
+    const clock = ledgerDateTime(this.config.timezone, now);
     if (clock.time < normalizedTime(this.config.openclawReminderTime)) return "skipped";
     const state = this.read();
     if (state.get("lastCheckedDate") === clock.date && state.get("state") !== "failed") return "skipped";

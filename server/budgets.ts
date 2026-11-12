@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { z } from "zod";
 import type { MonthlyBudget, MonthlyBudgetInput } from "../shared/types";
 import { budgetMonthSchema, monthlyBudgetInputSchema } from "../shared/schemas";
 import { ConflictError, NotFoundError } from "./errors";
+import { ledgerDate } from "./ledger-date";
+import { stableHash } from "./stable-hash";
 import type { LedgerRepository } from "./repository";
 
 type BudgetInput = z.infer<typeof monthlyBudgetInputSchema>;
@@ -43,31 +44,6 @@ function monthRange(month: string): { start: string; end: string; days: number }
   return { start: `${month}-01`, end: `${month}-${String(days).padStart(2, "0")}`, days };
 }
 
-function localToday(timezone: string): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit"
-  }).formatToParts(new Date());
-  const values = Object.fromEntries(parts.map((part) => [part.type, part.value]));
-  return `${values.year}-${values.month}-${values.day}`;
-}
-
-function stableValue(value: unknown): unknown {
-  if (Array.isArray(value)) return value.map(stableValue);
-  if (value && typeof value === "object") {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>)
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([key, item]) => [key, stableValue(item)]));
-  }
-  return value;
-}
-
-function requestHash(value: unknown): string {
-  return createHash("sha256").update(JSON.stringify(stableValue(value))).digest("hex");
-}
-
 export class BudgetService {
   constructor(
     private readonly database: DatabaseSync,
@@ -76,7 +52,7 @@ export class BudgetService {
   ) {}
 
   today(): string {
-    return localToday(this.timezone());
+    return ledgerDate(this.timezone());
   }
 
   get(month: string): MonthlyBudget {
@@ -101,7 +77,7 @@ export class BudgetService {
       WHERE t.kind = 'expense' AND t.deleted_at IS NULL AND t.refunded_at IS NULL AND c.is_fixed = 1
         AND t.local_date >= ? AND t.local_date <= ?`).get(range.start, range.end) as { value: number };
     const fixedSpentMinor = Number(fixedRow.value);
-    const today = localToday(this.timezone());
+    const today = ledgerDate(this.timezone());
     const todayMonth = today.slice(0, 7);
     const elapsedDays = month < todayMonth ? range.days : month > todayMonth ? 0 : Number(today.slice(8, 10));
     const remainingDays = month === todayMonth ? Math.max(0, range.days - elapsedDays) : 0;
@@ -303,7 +279,7 @@ export class BudgetService {
     run: () => T
   ): T {
     if (!key) return run();
-    const hash = requestHash(input);
+    const hash = stableHash(input);
     const existing = this.database.prepare(`SELECT operation, request_hash, result_json
       FROM matter_idempotency WHERE idempotency_key = ?`).get(key) as {
         operation: string;

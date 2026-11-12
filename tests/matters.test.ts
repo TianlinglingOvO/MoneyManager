@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../server/app";
 import { addBillingPeriod } from "../server/matters";
@@ -266,5 +266,22 @@ describe("财务事项 API", () => {
     context.database.prepare("UPDATE plans SET deleted_at = ? WHERE id = ?").run("2026-06-01T00:00:00.000Z", first.id);
     expect(services.matters.purgeExpiredTrash(new Date("2026-08-20T00:00:00.000Z"))).toBeGreaterThan(0);
     expect(() => services.matters.getPlan(first.id)).toThrow();
+  });
+
+  it("时区修改后，计划和订阅的“今天”立即跟随新时区，不需要重启", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      // 02:00 UTC is already 20 August in Shanghai but still 19 August in Honolulu.
+      vi.setSystemTime(new Date("2026-08-20T02:00:00.000Z"));
+      const { app } = createApp(context.config, context.database);
+      const plan = await request(app).post("/api/v1/plans").send({ title: "预购尾款", dueDate: "2026-08-19", reminderDays: 0 }).expect(201);
+      expect(plan.body.data.attentionState).toBe("overdue");
+      await request(app).patch("/api/v1/settings/timezone").send({ timezone: "Pacific/Honolulu" }).expect(200);
+      const followed = await request(app).get(`/api/v1/plans/${plan.body.data.id}`).expect(200);
+      expect(followed.body.data.attentionState).toBe("due");
+      expect((await request(app).get("/api/v1/plans/summary").expect(200)).body.data.overdueCount).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
