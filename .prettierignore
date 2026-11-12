@@ -1,0 +1,18 @@
+# Generated or private
+node_modules/
+dist/
+dist-server/
+data/
+backups/
+output/
+drizzle/
+src/generated-fonts.css
+package-lock.json
+
+# Docs and config keep their hand-written layout
+*.md
+*.json
+*.yml
+*.yaml
+*.html
+*.svg
