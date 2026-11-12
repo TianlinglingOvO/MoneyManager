@@ -10,7 +10,9 @@ let deferredUpdateTimer: number | undefined;
 function hasActiveEditor(): boolean {
   if (document.body.classList.contains("modal-open")) return true;
   const active = document.activeElement;
-  return active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement;
+  return (
+    active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement || active instanceof HTMLSelectElement
+  );
 }
 
 function installWhenSafe(): void {

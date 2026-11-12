@@ -26,4 +26,4 @@
   } catch (_) {
     // A broken preference cache must never prevent the app from opening.
   }
-}());
+})();

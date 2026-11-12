@@ -31,16 +31,28 @@ export function Toast({ message, onDismiss }: { message: ToastMessage | null; on
       onMouseEnter={() => setPaused(true)}
       onMouseLeave={() => setPaused(false)}
       onFocus={() => setPaused(true)}
-      onBlur={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false); }}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setPaused(false);
+      }}
     >
       <Icon size={18} aria-hidden="true" />
       <span>{message.text}</span>
       {message.action && (
-        <button type="button" className="app-toast__action" onClick={() => { const { run } = message.action!; onDismiss(); run(); }}>
+        <button
+          type="button"
+          className="app-toast__action"
+          onClick={() => {
+            const { run } = message.action!;
+            onDismiss();
+            run();
+          }}
+        >
           {message.action.label}
         </button>
       )}
-      <button type="button" className="app-toast__close" onClick={onDismiss} aria-label="关闭提示"><X size={16} /></button>
+      <button type="button" className="app-toast__close" onClick={onDismiss} aria-label="关闭提示">
+        <X size={16} />
+      </button>
     </div>
   );
 }

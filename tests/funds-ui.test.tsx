@@ -22,7 +22,9 @@ function renderPage(openEntry = vi.fn()) {
   return render(
     <QueryClientProvider client={client}>
       <EntryContext.Provider value={{ openEntry, closeEntry: vi.fn() }}>
-        <MemoryRouter><FundsPage /></MemoryRouter>
+        <MemoryRouter>
+          <FundsPage />
+        </MemoryRouter>
       </EntryContext.Provider>
     </QueryClientProvider>
   );
@@ -60,15 +62,17 @@ function summary(overrides: Partial<FundsSummary> = {}): FundsSummary {
 
 describe("资金页面", () => {
   it("未启用时展示不追溯历史的向导并提交现实余额", async () => {
-    vi.spyOn(api, "fundsSummary").mockResolvedValue(summary({
-      enabled: false,
-      startedOn: null,
-      totalMinor: 0,
-      accountCount: 0,
-      defaultExpenseAccountId: null,
-      defaultIncomeAccountId: null,
-      accounts: []
-    }));
+    vi.spyOn(api, "fundsSummary").mockResolvedValue(
+      summary({
+        enabled: false,
+        startedOn: null,
+        totalMinor: 0,
+        accountCount: 0,
+        defaultExpenseAccountId: null,
+        defaultIncomeAccountId: null,
+        accounts: []
+      })
+    );
     const activate = vi.spyOn(api, "activateFunds").mockResolvedValue(summary());
 
     renderPage();
@@ -82,31 +86,39 @@ describe("资金页面", () => {
     fireEvent.change(screen.getByText("默认收入账户").nextElementSibling!, { target: { value: "微信钱包" } });
     fireEvent.click(screen.getByRole("button", { name: "确认启用" }));
 
-    await waitFor(() => expect(activate).toHaveBeenCalledWith(expect.objectContaining({
-      accounts: expect.arrayContaining([expect.objectContaining({ name: "微信钱包", openingBalanceMinor: 12_345 })]),
-      defaultExpenseAccountName: "微信钱包",
-      defaultIncomeAccountName: "微信钱包"
-    })));
+    await waitFor(() =>
+      expect(activate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          accounts: expect.arrayContaining([
+            expect.objectContaining({ name: "微信钱包", openingBalanceMinor: 12_345 })
+          ]),
+          defaultExpenseAccountName: "微信钱包",
+          defaultIncomeAccountName: "微信钱包"
+        })
+      )
+    );
   });
 
   it("已启用时展示总资金、账户、流水并提供未使用账户删除入口", async () => {
     vi.spyOn(api, "fundsSummary").mockResolvedValue(summary());
     vi.spyOn(api, "accounts").mockResolvedValue([account]);
     vi.spyOn(api, "accountMovements").mockResolvedValue({
-      items: [{
-        id: "22222222-2222-4222-8222-222222222222",
-        accountId: account.id,
-        accountName: account.name,
-        currency: "CNY",
-        deltaMinor: -5_000,
-        sourceType: "transaction",
-        sourceId: "33333333-3333-4333-8333-333333333333",
-        localDate: "2026-08-23",
-        requestId: null,
-        operationId: null,
-        reversalOfId: null,
-        createdAt: "2026-08-23T00:00:00.000Z"
-      }],
+      items: [
+        {
+          id: "22222222-2222-4222-8222-222222222222",
+          accountId: account.id,
+          accountName: account.name,
+          currency: "CNY",
+          deltaMinor: -5_000,
+          sourceType: "transaction",
+          sourceId: "33333333-3333-4333-8333-333333333333",
+          localDate: "2026-08-23",
+          requestId: null,
+          operationId: null,
+          reversalOfId: null,
+          createdAt: "2026-08-23T00:00:00.000Z"
+        }
+      ],
       total: 1,
       page: 1,
       pageSize: 30
@@ -119,7 +131,10 @@ describe("资金页面", () => {
     expect(screen.getAllByText("¥950.00").length).toBeGreaterThan(0);
     expect(screen.getByText(/CNY 账户 · 别名：零钱/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "永久删除 微信" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "永久删除 微信" })).toHaveAttribute("title", "已有资金记录的账户不能永久删除");
+    expect(screen.getByRole("button", { name: "永久删除 微信" })).toHaveAttribute(
+      "title",
+      "已有资金记录的账户不能永久删除"
+    );
     expect(screen.getByRole("button", { name: "转账" })).toBeInTheDocument();
   });
 
@@ -182,12 +197,37 @@ describe("资金页面", () => {
       revision: "original" as const,
       sourceDeleted: false
     };
-    const change = { ...original, id: "66666666-6666-4666-8666-666666666666", deltaMinor: -500, revision: "change" as const, createdAt: "2026-08-29T01:00:00.000Z" };
+    const change = {
+      ...original,
+      id: "66666666-6666-4666-8666-666666666666",
+      deltaMinor: -500,
+      revision: "change" as const,
+      createdAt: "2026-08-29T01:00:00.000Z"
+    };
     vi.spyOn(api, "fundsSummary").mockResolvedValue(summary());
     vi.spyOn(api, "accounts").mockResolvedValue([account]);
-    const movements = vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [change, original], total: 2, page: 1, pageSize: 30 });
+    const movements = vi
+      .spyOn(api, "accountMovements")
+      .mockResolvedValue({ items: [change, original], total: 2, page: 1, pageSize: 30 });
     vi.spyOn(api, "transfers").mockResolvedValue([]);
-    const fullTransaction = { id: transactionId, kind: "expense" as const, amountMinor: 3_500, accountAmountMinor: null, currency: "CNY" as const, categoryId: "77777777-7777-4777-8777-777777777777", accountId: account.id, fundsBaseline: false, refundedAt: null, refundAccountId: null, localDate: "2026-08-29", note: "早餐", source: "user" as const, createdAt: "2026-08-29T00:00:00.000Z", updatedAt: "2026-08-29T01:00:00.000Z", deletedAt: null };
+    const fullTransaction = {
+      id: transactionId,
+      kind: "expense" as const,
+      amountMinor: 3_500,
+      accountAmountMinor: null,
+      currency: "CNY" as const,
+      categoryId: "77777777-7777-4777-8777-777777777777",
+      accountId: account.id,
+      fundsBaseline: false,
+      refundedAt: null,
+      refundAccountId: null,
+      localDate: "2026-08-29",
+      note: "早餐",
+      source: "user" as const,
+      createdAt: "2026-08-29T00:00:00.000Z",
+      updatedAt: "2026-08-29T01:00:00.000Z",
+      deletedAt: null
+    };
     vi.spyOn(api, "transaction").mockResolvedValue(fullTransaction);
     const openEntry = vi.fn();
     renderPage(openEntry);
@@ -207,7 +247,15 @@ describe("资金页面", () => {
   });
 
   it("停用账户默认隐藏，开关可以显示；已删除转账有单独开关", async () => {
-    const archived = { ...account, id: "88888888-8888-4888-8888-888888888888", name: "旧钱包", isArchived: true, balanceMinor: 0, openingBalanceMinor: 0, isUnused: true };
+    const archived = {
+      ...account,
+      id: "88888888-8888-4888-8888-888888888888",
+      name: "旧钱包",
+      isArchived: true,
+      balanceMinor: 0,
+      openingBalanceMinor: 0,
+      isUnused: true
+    };
     vi.spyOn(api, "fundsSummary").mockResolvedValue(summary());
     const accounts = vi.spyOn(api, "accounts").mockResolvedValue([account, archived]);
     vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
@@ -231,7 +279,22 @@ describe("资金页面", () => {
     vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
     vi.spyOn(api, "transfers").mockResolvedValue([]);
     const update = vi.spyOn(api, "updateAccount").mockResolvedValue({ ...empty, name: "微信钱包" });
-    const adjust = vi.spyOn(api, "adjustAccount").mockResolvedValue({ id: "99999999-9999-4999-8999-999999999999", accountId: empty.id, accountName: empty.name, currency: "CNY", targetBalanceMinor: -1_250, deltaMinor: -1_250, localDate: "2026-08-29", balanceBeforeMinor: 0, note: null, createdAt: "2026-08-29T00:00:00.000Z", canUndo: true, updatedAt: "2026-08-29T00:00:00.000Z" });
+    const adjust = vi
+      .spyOn(api, "adjustAccount")
+      .mockResolvedValue({
+        id: "99999999-9999-4999-8999-999999999999",
+        accountId: empty.id,
+        accountName: empty.name,
+        currency: "CNY",
+        targetBalanceMinor: -1_250,
+        deltaMinor: -1_250,
+        localDate: "2026-08-29",
+        balanceBeforeMinor: 0,
+        note: null,
+        createdAt: "2026-08-29T00:00:00.000Z",
+        canUndo: true,
+        updatedAt: "2026-08-29T00:00:00.000Z"
+      });
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: "编辑 微信" }));
@@ -271,7 +334,9 @@ describe("资金页面", () => {
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getAllByText("US$7.55")).toHaveLength(2);
     fireEvent.click(screen.getByRole("button", { name: "永久删除" }));
-    await waitFor(() => expect(fetch).toHaveBeenCalledWith("/api/v1/accounts/" + unused.id, expect.objectContaining({ method: "DELETE" })));
+    await waitFor(() =>
+      expect(fetch).toHaveBeenCalledWith("/api/v1/accounts/" + unused.id, expect.objectContaining({ method: "DELETE" }))
+    );
     await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
     await waitFor(() => expect(screen.queryByText("Bybit")).not.toBeInTheDocument());
   });
@@ -291,7 +356,9 @@ describe("资金页面", () => {
     vi.spyOn(api, "accounts").mockResolvedValue([account, unused]);
     vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
     vi.spyOn(api, "transfers").mockResolvedValue([]);
-    const update = vi.spyOn(api, "updateAccount").mockResolvedValue({ ...unused, currency: "USDT", openingBalanceMinor: 1_234, balanceMinor: 1_234 });
+    const update = vi
+      .spyOn(api, "updateAccount")
+      .mockResolvedValue({ ...unused, currency: "USDT", openingBalanceMinor: 1_234, balanceMinor: 1_234 });
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "编辑 Bybit" }));
@@ -299,50 +366,59 @@ describe("资金页面", () => {
     fireEvent.change(screen.getByLabelText(/币种/), { target: { value: "USDT" } });
     fireEvent.click(screen.getByRole("button", { name: "保存账户" }));
 
-    await waitFor(() => expect(update).toHaveBeenCalledWith(unused.id, expect.objectContaining({
-      currency: "USDT",
-      balanceChange: expect.objectContaining({ targetBalanceMinor: 1_234, note: null })
-    })));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(
+        unused.id,
+        expect.objectContaining({
+          currency: "USDT",
+          balanceChange: expect.objectContaining({ targetBalanceMinor: 1_234, note: null })
+        })
+      )
+    );
   });
 
   it("校准默认折叠且不混入最近流水，并只允许撤销最新记录", async () => {
     vi.spyOn(api, "fundsSummary").mockResolvedValue(summary());
     vi.spyOn(api, "accounts").mockResolvedValue([account]);
     vi.spyOn(api, "accountMovements").mockResolvedValue({
-      items: [{
-        id: "66666666-6666-4666-8666-666666666666",
-        accountId: account.id,
-        accountName: account.name,
-        currency: "CNY",
-        deltaMinor: 1_000,
-        sourceType: "adjustment",
-        sourceId: "77777777-7777-4777-8777-777777777777",
-        localDate: "2026-08-24",
-        requestId: null,
-        operationId: null,
-        reversalOfId: null,
-        createdAt: "2026-08-24T00:00:00.000Z"
-      }],
+      items: [
+        {
+          id: "66666666-6666-4666-8666-666666666666",
+          accountId: account.id,
+          accountName: account.name,
+          currency: "CNY",
+          deltaMinor: 1_000,
+          sourceType: "adjustment",
+          sourceId: "77777777-7777-4777-8777-777777777777",
+          localDate: "2026-08-24",
+          requestId: null,
+          operationId: null,
+          reversalOfId: null,
+          createdAt: "2026-08-24T00:00:00.000Z"
+        }
+      ],
       total: 1,
       page: 1,
       pageSize: 30
     });
     vi.spyOn(api, "transfers").mockResolvedValue([]);
     const list = vi.spyOn(api, "accountAdjustments").mockResolvedValue({
-      items: [{
-        id: "77777777-7777-4777-8777-777777777777",
-        accountId: account.id,
-        accountName: account.name,
-        currency: "CNY",
-        balanceBeforeMinor: 94_000,
-        targetBalanceMinor: 95_000,
-        deltaMinor: 1_000,
-        localDate: "2026-08-24",
-        note: "对照银行余额",
-        canUndo: true,
-        createdAt: "2026-08-24T00:00:00.000Z",
-        updatedAt: "2026-08-24T00:00:00.000Z"
-      }],
+      items: [
+        {
+          id: "77777777-7777-4777-8777-777777777777",
+          accountId: account.id,
+          accountName: account.name,
+          currency: "CNY",
+          balanceBeforeMinor: 94_000,
+          targetBalanceMinor: 95_000,
+          deltaMinor: 1_000,
+          localDate: "2026-08-24",
+          note: "对照银行余额",
+          canUndo: true,
+          createdAt: "2026-08-24T00:00:00.000Z",
+          updatedAt: "2026-08-24T00:00:00.000Z"
+        }
+      ],
       total: 1,
       page: 1,
       pageSize: 30
@@ -355,24 +431,29 @@ describe("资金页面", () => {
     fireEvent.click(screen.getByRole("button", { name: /余额校准记录/ }));
     expect(await screen.findByText("¥940.00 → ¥950.00")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "撤销 微信 2026-08-24 的余额校准" }));
-    await waitFor(() => expect(undo).toHaveBeenCalledWith(
-      "77777777-7777-4777-8777-777777777777",
-      expect.objectContaining({ expectedUpdatedAt: "2026-08-24T00:00:00.000Z" })
-    ));
+    await waitFor(() =>
+      expect(undo).toHaveBeenCalledWith(
+        "77777777-7777-4777-8777-777777777777",
+        expect.objectContaining({ expectedUpdatedAt: "2026-08-24T00:00:00.000Z" })
+      )
+    );
   });
 
-it("脏账户表单会拦截 Escape、遮罩和 Android 返回，确认后才关闭", async () => {
+  it("脏账户表单会拦截 Escape、遮罩和 Android 返回，确认后才关闭", async () => {
     const unused: Account = {
       ...account,
       id: "88888888-8888-4888-8888-888888888888",
       name: "Bybit",
       isUnused: true
     };
-    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn()
-    }));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn()
+      })
+    );
     vi.spyOn(api, "fundsSummary").mockResolvedValue(summary({ accountCount: 2, accounts: [account, unused] }));
     vi.spyOn(api, "accounts").mockResolvedValue([account, unused]);
     vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
@@ -419,7 +500,9 @@ it("脏账户表单会拦截 Escape、遮罩和 Android 返回，确认后才关
     vi.spyOn(api, "accounts").mockResolvedValue([account, savings]);
     vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
     vi.spyOn(api, "transfers").mockResolvedValue([transfer]);
-    const remove = vi.spyOn(api, "deleteTransfer").mockResolvedValue({ ...transfer, deletedAt: "2026-08-25T00:00:00.000Z" });
+    const remove = vi
+      .spyOn(api, "deleteTransfer")
+      .mockResolvedValue({ ...transfer, deletedAt: "2026-08-25T00:00:00.000Z" });
 
     renderPage();
     fireEvent.click(await screen.findByRole("button", { name: "删除转账" }));
@@ -444,22 +527,27 @@ it("脏账户表单会拦截 Escape、遮罩和 Android 返回，确认后才关
     const list = vi.spyOn(api, "accountAdjustments").mockImplementation(async (filters = {}) => {
       const { page = 1, pageSize = 30 } = filters;
       return {
-        items: page === 1 ? [{
-        id: "99999999-9999-4999-8999-999999999999",
-        accountId: account.id,
-        accountName: account.name,
-        currency: "CNY",
-        balanceBeforeMinor: 94_000,
-        targetBalanceMinor: 95_000,
-        deltaMinor: 1_000,
-        localDate: "2026-08-24",
-        note: null,
-        canUndo: true,
-        createdAt: "2026-08-24T00:00:00.000Z",
-        updatedAt: "2026-08-24T00:00:00.000Z"
-      }] : [],
-      total: 31,
-      page,
+        items:
+          page === 1
+            ? [
+                {
+                  id: "99999999-9999-4999-8999-999999999999",
+                  accountId: account.id,
+                  accountName: account.name,
+                  currency: "CNY",
+                  balanceBeforeMinor: 94_000,
+                  targetBalanceMinor: 95_000,
+                  deltaMinor: 1_000,
+                  localDate: "2026-08-24",
+                  note: null,
+                  canUndo: true,
+                  createdAt: "2026-08-24T00:00:00.000Z",
+                  updatedAt: "2026-08-24T00:00:00.000Z"
+                }
+              ]
+            : [],
+        total: 31,
+        page,
         pageSize
       };
     });
@@ -474,13 +562,26 @@ it("脏账户表单会拦截 Escape、遮罩和 Android 返回，确认后才关
   });
 
   it("危险确认在 pending 时拦截 Escape、遮罩与 Android 返回，并将错误作为 alert", () => {
-    vi.stubGlobal("matchMedia", vi.fn().mockReturnValue({
-      matches: true,
-      addEventListener: vi.fn(),
-      removeEventListener: vi.fn()
-    }));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn().mockReturnValue({
+        matches: true,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn()
+      })
+    );
     const onClose = vi.fn();
-    const view = render(<DangerConfirmDialog title="永久删除" description="不可恢复" confirmLabel="删除" isPending error="删除失败" onConfirm={vi.fn()} onClose={onClose} />);
+    const view = render(
+      <DangerConfirmDialog
+        title="永久删除"
+        description="不可恢复"
+        confirmLabel="删除"
+        isPending
+        error="删除失败"
+        onConfirm={vi.fn()}
+        onClose={onClose}
+      />
+    );
 
     expect(screen.getByRole("alert")).toHaveTextContent("删除失败");
     expect(screen.getByRole("button", { name: "取消" })).toBeDisabled();
@@ -491,7 +592,16 @@ it("脏账户表单会拦截 Escape、遮罩和 Android 返回，确认后才关
     fireEvent.popState(window);
     expect(onClose).not.toHaveBeenCalled();
 
-    view.rerender(<DangerConfirmDialog title="永久删除" description="不可恢复" confirmLabel="删除" error="删除失败" onConfirm={vi.fn()} onClose={onClose} />);
+    view.rerender(
+      <DangerConfirmDialog
+        title="永久删除"
+        description="不可恢复"
+        confirmLabel="删除"
+        error="删除失败"
+        onConfirm={vi.fn()}
+        onClose={onClose}
+      />
+    );
     fireEvent.popState(window);
     expect(onClose).toHaveBeenCalledTimes(1);
   });

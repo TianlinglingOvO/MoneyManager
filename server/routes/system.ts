@@ -20,7 +20,10 @@ export function attachSystemRoutes(app: Express, { config, database, services }:
       ...funds.exportData()
     };
     response.setHeader("Content-Type", "application/json; charset=utf-8");
-    response.setHeader("Content-Disposition", `attachment; filename="money-manager-${ledgerDate(config.timezone)}.json"`);
+    response.setHeader(
+      "Content-Disposition",
+      `attachment; filename="money-manager-${ledgerDate(config.timezone)}.json"`
+    );
     response.send(JSON.stringify(data, null, 2));
   });
 
@@ -83,7 +86,13 @@ export function attachSystemRoutes(app: Express, { config, database, services }:
   });
 
   app.get("/api/v1/openclaw/operations", (request, response) => {
-    const limit = z.coerce.number().int().min(1).max(100).default(50).parse(request.query.limit ?? 50);
+    const limit = z.coerce
+      .number()
+      .int()
+      .min(1)
+      .max(100)
+      .default(50)
+      .parse(request.query.limit ?? 50);
     response.json({ data: openclaw.listOperations(limit) });
   });
 

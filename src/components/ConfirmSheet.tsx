@@ -32,14 +32,23 @@ export function ConfirmSheet({
       onClose={onClose}
       className="confirm-sheet"
       footer={
-        <button className={danger ? "danger-button" : "primary-button"} type="button" disabled={isPending} onClick={onConfirm}>
+        <button
+          className={danger ? "danger-button" : "primary-button"}
+          type="button"
+          disabled={isPending}
+          onClick={onConfirm}
+        >
           {isPending ? <LoaderCircle className="spin" size={17} /> : null}
           {confirmLabel}
         </button>
       }
     >
       <p className="sheet-intro">{description}</p>
-      {error ? <p className="form-error" role="alert">{error}</p> : null}
+      {error ? (
+        <p className="form-error" role="alert">
+          {error}
+        </p>
+      ) : null}
     </BottomSheet>
   );
 }

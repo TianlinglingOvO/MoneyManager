@@ -18,7 +18,11 @@ afterEach(() => cleanup());
 
 function renderWithProviders(node: ReactNode) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter>{node}</MemoryRouter></QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>{node}</MemoryRouter>
+    </QueryClientProvider>
+  );
 }
 
 function category(): Category {
@@ -83,10 +87,12 @@ function pendingProposal(): Proposal {
 
 describe("账目列表优化", () => {
   it("首页紧凑列表使用日期分隔线且不在每笔备注中重复日期", () => {
-    const view = render(<TransactionList compact items={[
-      transaction("a", "2026-08-04", "午餐"),
-      transaction("b", "2026-08-03", "晚餐")
-    ]} />);
+    const view = render(
+      <TransactionList
+        compact
+        items={[transaction("a", "2026-08-04", "午餐"), transaction("b", "2026-08-03", "晚餐")]}
+      />
+    );
     expect(view.container.querySelectorAll(".compact-date-divider")).toHaveLength(2);
     expect(screen.getByText("午餐")).toBeInTheDocument();
     expect(screen.getByText("晚餐")).toBeInTheDocument();
@@ -105,9 +111,12 @@ describe("账目列表优化", () => {
   });
 
   it("账单日期标题展示筛选后的每日收支", () => {
-    render(<TransactionList items={[transaction("a", "2026-08-04", "午餐")]} dailyTotals={[
-      { localDate: "2026-08-04", incomeMinor: 5_000, expenseMinor: 1_234, transactionCount: 2 }
-    ]} />);
+    render(
+      <TransactionList
+        items={[transaction("a", "2026-08-04", "午餐")]}
+        dailyTotals={[{ localDate: "2026-08-04", incomeMinor: 5_000, expenseMinor: 1_234, transactionCount: 2 }]}
+      />
+    );
     expect(screen.getByText(/收入.*50\.00/)).toBeInTheDocument();
     expect(screen.getByText(/支出.*12\.34/)).toBeInTheDocument();
   });
@@ -161,7 +170,6 @@ describe("日期快捷操作", () => {
     expect(screen.getByRole("dialog").closest(".modal-backdrop")).toHaveClass("is-closing");
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
-
 });
 
 describe("待确认操作修订", () => {
@@ -169,7 +177,9 @@ describe("待确认操作修订", () => {
     const proposal = pendingProposal();
     vi.spyOn(api, "proposals").mockResolvedValue([proposal]);
     vi.spyOn(api, "categories").mockResolvedValue([category()]);
-    const revise = vi.spyOn(api, "reviseProposal").mockResolvedValue({ ...proposal, revision: 2, updatedAt: "2026-08-07T13:00:00.000Z" });
+    const revise = vi
+      .spyOn(api, "reviseProposal")
+      .mockResolvedValue({ ...proposal, revision: 2, updatedAt: "2026-08-07T13:00:00.000Z" });
     const resolve = vi.spyOn(api, "resolveProposal").mockResolvedValue({ proposal });
     renderWithProviders(<ProposalsPage />);
 
@@ -179,7 +189,9 @@ describe("待确认操作修订", () => {
     fireEvent.change(screen.getByLabelText("金额"), { target: { value: "24.20" } });
     fireEvent.click(screen.getByRole("button", { name: "保存修订（仍待确认）" }));
 
-    await waitFor(() => expect(revise).toHaveBeenCalledWith(proposal.id, 1, expect.objectContaining({ amountMinor: 2_420 })));
+    await waitFor(() =>
+      expect(revise).toHaveBeenCalledWith(proposal.id, 1, expect.objectContaining({ amountMinor: 2_420 }))
+    );
     expect(resolve).not.toHaveBeenCalled();
   });
 
@@ -206,7 +218,9 @@ describe("待确认操作修订", () => {
     const proposal = pendingProposal();
     vi.spyOn(api, "proposals").mockResolvedValue([proposal]);
     vi.spyOn(api, "categories").mockResolvedValue([category()]);
-    vi.spyOn(api, "reviseProposal").mockRejectedValue(new ApiError("待确认内容已经更新，请重新查看后再操作", "PROPOSAL_REVISION_CONFLICT", 409));
+    vi.spyOn(api, "reviseProposal").mockRejectedValue(
+      new ApiError("待确认内容已经更新，请重新查看后再操作", "PROPOSAL_REVISION_CONFLICT", 409)
+    );
     renderWithProviders(<ProposalsPage />);
 
     fireEvent.click(await screen.findByRole("button", { name: "编辑" }));
@@ -222,24 +236,64 @@ describe("OpenClaw 操作中心", () => {
     vi.spyOn(api, "proposals").mockResolvedValue([]);
     vi.spyOn(api, "categories").mockResolvedValue([]);
     vi.spyOn(api, "openClawSettings").mockResolvedValue({
-      mode: "direct", directCapabilities: ["transactions", "categories", "ai", "backup", "timezone", "undo"], credentialsExposed: false, updatedAt: "2026-08-12T00:00:00.000Z"
+      mode: "direct",
+      directCapabilities: ["transactions", "categories", "ai", "backup", "timezone", "undo"],
+      credentialsExposed: false,
+      updatedAt: "2026-08-12T00:00:00.000Z"
     });
-    vi.spyOn(api, "openClawOperations").mockResolvedValue([{
-      id: "33333333-3333-4333-8333-333333333333", requestId: "ui-operation-001", action: "transaction.create",
-      entityType: "transaction", entityId: "44444444-4444-4444-8444-444444444444", status: "applied", undoable: true,
-      summary: "OpenClaw 新增账目", createdAt: "2026-08-12T00:00:00.000Z", expiresAt: undoExpiresAt, undoneAt: null, failedAt: null
-    }]);
+    vi.spyOn(api, "openClawOperations").mockResolvedValue([
+      {
+        id: "33333333-3333-4333-8333-333333333333",
+        requestId: "ui-operation-001",
+        action: "transaction.create",
+        entityType: "transaction",
+        entityId: "44444444-4444-4444-8444-444444444444",
+        status: "applied",
+        undoable: true,
+        summary: "OpenClaw 新增账目",
+        createdAt: "2026-08-12T00:00:00.000Z",
+        expiresAt: undoExpiresAt,
+        undoneAt: null,
+        failedAt: null
+      }
+    ]);
     vi.spyOn(api, "openClawOperation").mockResolvedValue({
-      id: "33333333-3333-4333-8333-333333333333", requestId: "ui-operation-001", action: "transaction.create",
-      entityType: "transaction", entityId: "44444444-4444-4444-8444-444444444444", status: "applied", undoable: true,
-      summary: "OpenClaw 新增账目", createdAt: "2026-08-12T00:00:00.000Z", expiresAt: undoExpiresAt, undoneAt: null, failedAt: null,
+      id: "33333333-3333-4333-8333-333333333333",
+      requestId: "ui-operation-001",
+      action: "transaction.create",
+      entityType: "transaction",
+      entityId: "44444444-4444-4444-8444-444444444444",
+      status: "applied",
+      undoable: true,
+      summary: "OpenClaw 新增账目",
+      createdAt: "2026-08-12T00:00:00.000Z",
+      expiresAt: undoExpiresAt,
+      undoneAt: null,
+      failedAt: null,
       result: null,
-      items: [{ sequence: 0, entityType: "transaction", entityId: "44444444-4444-4444-8444-444444444444", before: null, after: { amountMinor: 2420, note: "敏感备注" } }]
+      items: [
+        {
+          sequence: 0,
+          entityType: "transaction",
+          entityId: "44444444-4444-4444-8444-444444444444",
+          before: null,
+          after: { amountMinor: 2420, note: "敏感备注" }
+        }
+      ]
     });
     const undo = vi.spyOn(api, "undoOpenClawOperation").mockResolvedValue({
-      id: "33333333-3333-4333-8333-333333333333", requestId: "ui-operation-001", action: "transaction.create",
-      entityType: "transaction", entityId: "44444444-4444-4444-8444-444444444444", status: "undone", undoable: true,
-      summary: "OpenClaw 新增账目", createdAt: "2026-08-12T00:00:00.000Z", expiresAt: undoExpiresAt, undoneAt: "2026-08-12T01:00:00.000Z", failedAt: null
+      id: "33333333-3333-4333-8333-333333333333",
+      requestId: "ui-operation-001",
+      action: "transaction.create",
+      entityType: "transaction",
+      entityId: "44444444-4444-4444-8444-444444444444",
+      status: "undone",
+      undoable: true,
+      summary: "OpenClaw 新增账目",
+      createdAt: "2026-08-12T00:00:00.000Z",
+      expiresAt: undoExpiresAt,
+      undoneAt: "2026-08-12T01:00:00.000Z",
+      failedAt: null
     });
     renderWithProviders(<ProposalsPage />);
 
@@ -262,8 +316,20 @@ describe("OpenClaw 操作中心", () => {
     vi.spyOn(api, "proposals").mockResolvedValue([]);
     vi.spyOn(api, "categories").mockResolvedValue([]);
     vi.spyOn(api, "openClawOperations").mockResolvedValue([]);
-    vi.spyOn(api, "openClawSettings").mockResolvedValue({ mode: "confirm", directCapabilities: [], credentialsExposed: false, updatedAt: "2026-08-12T00:00:00.000Z" });
-    const update = vi.spyOn(api, "updateOpenClawSettings").mockResolvedValue({ mode: "direct", directCapabilities: [], credentialsExposed: false, updatedAt: "2026-08-12T00:01:00.000Z" });
+    vi.spyOn(api, "openClawSettings").mockResolvedValue({
+      mode: "confirm",
+      directCapabilities: [],
+      credentialsExposed: false,
+      updatedAt: "2026-08-12T00:00:00.000Z"
+    });
+    const update = vi
+      .spyOn(api, "updateOpenClawSettings")
+      .mockResolvedValue({
+        mode: "direct",
+        directCapabilities: [],
+        credentialsExposed: false,
+        updatedAt: "2026-08-12T00:01:00.000Z"
+      });
     renderWithProviders(<ProposalsPage />);
 
     const enable = await screen.findByRole("button", { name: "开启直接接管" });

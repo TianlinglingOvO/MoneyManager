@@ -46,7 +46,8 @@ function partsToDateKey(parts: Intl.DateTimeFormatPart[]): string | null {
 export function timezoneOffsetLabel(timezone: string, at = new Date()): string {
   try {
     const part = new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "shortOffset" })
-      .formatToParts(at).find((item) => item.type === "timeZoneName")?.value;
+      .formatToParts(at)
+      .find((item) => item.type === "timeZoneName")?.value;
     // ICU 78 (Node 22.23.4) spells a zero offset "GMT+0" where older ICU wrote "GMT".
     return part ? part.replace(/^GMT(?:[+-]0)?$/, "GMT").replace(/^GMT/, "UTC") : timezone;
   } catch {
@@ -56,12 +57,14 @@ export function timezoneOffsetLabel(timezone: string, at = new Date()): string {
 
 export function todayForTimezone(timezone: string): string {
   try {
-    const key = partsToDateKey(new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).formatToParts(new Date()));
+    const key = partsToDateKey(
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(new Date())
+    );
     return key && isDateKey(key) ? key : todayKey();
   } catch {
     return todayKey();
@@ -72,12 +75,14 @@ export function localDateForTimestamp(timestamp: string, timezone: string): stri
   const date = new Date(timestamp);
   if (!Number.isFinite(date.getTime())) return null;
   try {
-    return partsToDateKey(new Intl.DateTimeFormat("en-CA", {
-      timeZone: timezone,
-      year: "numeric",
-      month: "2-digit",
-      day: "2-digit"
-    }).formatToParts(date));
+    return partsToDateKey(
+      new Intl.DateTimeFormat("en-CA", {
+        timeZone: timezone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+      }).formatToParts(date)
+    );
   } catch {
     return null;
   }
@@ -95,12 +100,15 @@ export function LedgerClockProvider({ children }: { children: ReactNode }) {
   const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const timezone = validTimezone(settings.data?.timezone) ?? fallback.timezone;
   const today = isDateKey(settings.data?.today) ? settings.data.today : todayForTimezone(timezone);
-  const value = useMemo<LedgerClock>(() => ({
-    timezone,
-    today,
-    isLoading: settings.isPending,
-    isError: settings.isError
-  }), [settings.isError, settings.isPending, today, timezone]);
+  const value = useMemo<LedgerClock>(
+    () => ({
+      timezone,
+      today,
+      isLoading: settings.isPending,
+      isError: settings.isError
+    }),
+    [settings.isError, settings.isPending, today, timezone]
+  );
 
   return <LedgerClockContext.Provider value={value}>{children}</LedgerClockContext.Provider>;
 }

@@ -29,5 +29,9 @@ export function MoneyValue({
     return () => window.clearTimeout(timer);
   }, [amountMinor, animateKey]);
 
-  return <span className={`money-value ${direction ? `is-${direction}` : ""} ${className}`.trim()}>{formatAccountBalance(amountMinor, currency)}</span>;
+  return (
+    <span className={`money-value ${direction ? `is-${direction}` : ""} ${className}`.trim()}>
+      {formatAccountBalance(amountMinor, currency)}
+    </span>
+  );
 }

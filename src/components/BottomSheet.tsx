@@ -1,4 +1,15 @@
-import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type CSSProperties,
+  type ReactNode,
+  type RefObject
+} from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { motionDurations, useReducedMotion } from "../motion";
@@ -24,26 +35,30 @@ interface BottomSheetProps {
   busy?: boolean;
 }
 
-const focusableSelector = "button:not(:disabled):not([tabindex='-1']), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]";
+const focusableSelector =
+  "button:not(:disabled):not([tabindex='-1']), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]";
 
 /**
  * Shared responsive overlay: a centered dialog on desktop and a bottom sheet
  * on mobile. Android's back gesture closes the mobile sheet before routing.
  */
-export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function BottomSheet({
-  open,
-  title,
-  onClose,
-  children,
-  footer,
-  labelledBy,
-  closeLabel,
-  className = "",
-  initialFocusRef,
-  dirty = false,
-  discardDescription = "未保存的修改会丢失。",
-  busy = false
-}, forwardedRef) {
+export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(function BottomSheet(
+  {
+    open,
+    title,
+    onClose,
+    children,
+    footer,
+    labelledBy,
+    closeLabel,
+    className = "",
+    initialFocusRef,
+    dirty = false,
+    discardDescription = "未保存的修改会丢失。",
+    busy = false
+  },
+  forwardedRef
+) {
   const sheetRef = useRef<HTMLElement | null>(null);
   const closeButtonRef = useRef<HTMLButtonElement | null>(null);
   const restoreFocusRef = useRef<HTMLElement | null>(null);
@@ -85,33 +100,40 @@ export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(funct
     window.requestAnimationFrame(() => restoreFocusRef.current?.focus());
   }, []);
 
-  const requestClose = useCallback((historyAlreadyPopped = false, skipBeforeClose = false) => {
-    if (closingRef.current) return;
-    if (!skipBeforeClose && busyRef.current) return;
-    if (!skipBeforeClose && dirtyRef.current) {
-      setDragOffset(0);
-      showDiscard(true);
-      if (historyAlreadyPopped && !historyEntryActive.current) {
-        window.history.pushState({ ...window.history.state, moneyManagerSheet: true }, "");
-        historyEntryActive.current = true;
+  const requestClose = useCallback(
+    (historyAlreadyPopped = false, skipBeforeClose = false) => {
+      if (closingRef.current) return;
+      if (!skipBeforeClose && busyRef.current) return;
+      if (!skipBeforeClose && dirtyRef.current) {
+        setDragOffset(0);
+        showDiscard(true);
+        if (historyAlreadyPopped && !historyEntryActive.current) {
+          window.history.pushState({ ...window.history.state, moneyManagerSheet: true }, "");
+          historyEntryActive.current = true;
+        }
+        return;
       }
-      return;
-    }
-    closingRef.current = true;
-    showDiscard(false);
-    if (historyEntryActive.current && !historyAlreadyPopped) {
-      historyEntryActive.current = false;
-      window.history.back();
-    }
-    setDragOffset(0);
-    setClosing(true);
-    if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
-    closeTimer.current = window.setTimeout(finishClose, reducedMotion ? 0 : motionDurations.dialogExit);
-  }, [finishClose, reducedMotion, showDiscard]);
+      closingRef.current = true;
+      showDiscard(false);
+      if (historyEntryActive.current && !historyAlreadyPopped) {
+        historyEntryActive.current = false;
+        window.history.back();
+      }
+      setDragOffset(0);
+      setClosing(true);
+      if (closeTimer.current !== null) window.clearTimeout(closeTimer.current);
+      closeTimer.current = window.setTimeout(finishClose, reducedMotion ? 0 : motionDurations.dialogExit);
+    },
+    [finishClose, reducedMotion, showDiscard]
+  );
 
-  useImperativeHandle(forwardedRef, () => ({
-    close: (options) => requestClose(false, options?.skipBeforeClose ?? false)
-  }), [requestClose]);
+  useImperativeHandle(
+    forwardedRef,
+    () => ({
+      close: (options) => requestClose(false, options?.skipBeforeClose ?? false)
+    }),
+    [requestClose]
+  );
 
   useEffect(() => {
     if (!open) return;
@@ -156,7 +178,10 @@ export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(funct
     };
     document.addEventListener("keydown", onKeyDown);
     window.requestAnimationFrame(() => {
-      const target = initialFocusRef?.current ?? closeButtonRef.current ?? sheetRef.current?.querySelector<HTMLElement>(focusableSelector);
+      const target =
+        initialFocusRef?.current ??
+        closeButtonRef.current ??
+        sheetRef.current?.querySelector<HTMLElement>(focusableSelector);
       target?.focus();
     });
     return () => {
@@ -188,11 +213,13 @@ export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(funct
     if (shouldClose) requestClose();
   };
 
-  return createPortal((
+  return createPortal(
     <div
       className={`modal-backdrop bottom-sheet-backdrop ${closing ? "is-closing" : ""}`}
       role="presentation"
-      onMouseDown={(event) => { if (event.currentTarget === event.target) requestClose(); }}
+      onMouseDown={(event) => {
+        if (event.currentTarget === event.target) requestClose();
+      }}
     >
       <section
         ref={sheetRef}
@@ -202,10 +229,29 @@ export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(funct
         aria-labelledby={titleId}
         style={{ "--sheet-drag": `${dragOffset}px` } as CSSProperties}
       >
-        <button className="bottom-sheet__handle" type="button" tabIndex={-1} aria-label="向下拖动关闭" onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}><span /></button>
+        <button
+          className="bottom-sheet__handle"
+          type="button"
+          tabIndex={-1}
+          aria-label="向下拖动关闭"
+          onPointerDown={onDragStart}
+          onPointerMove={onDragMove}
+          onPointerUp={onDragEnd}
+          onPointerCancel={onDragEnd}
+        >
+          <span />
+        </button>
         <header className="bottom-sheet__header">
           <h2 id={titleId}>{title}</h2>
-          <button ref={closeButtonRef} className="icon-button" type="button" onClick={() => requestClose()} aria-label={closeLabel ?? `关闭${title}`}><X size={19} /></button>
+          <button
+            ref={closeButtonRef}
+            className="icon-button"
+            type="button"
+            onClick={() => requestClose()}
+            aria-label={closeLabel ?? `关闭${title}`}
+          >
+            <X size={19} />
+          </button>
         </header>
         <div className="bottom-sheet__body">{children}</div>
         {footer ? <footer className="bottom-sheet__footer">{footer}</footer> : null}
@@ -214,12 +260,22 @@ export const BottomSheet = forwardRef<BottomSheetHandle, BottomSheetProps>(funct
             <h3 id={`${titleId}-discard`}>放弃这次修改？</h3>
             <p>{discardDescription}</p>
             <div className="confirm-action-group">
-              <button ref={keepEditingRef} className="secondary-button" type="button" onClick={() => showDiscard(false)}>继续编辑</button>
-              <button className="primary-button" type="button" onClick={() => requestClose(false, true)}>放弃并关闭</button>
+              <button
+                ref={keepEditingRef}
+                className="secondary-button"
+                type="button"
+                onClick={() => showDiscard(false)}
+              >
+                继续编辑
+              </button>
+              <button className="primary-button" type="button" onClick={() => requestClose(false, true)}>
+                放弃并关闭
+              </button>
             </div>
           </div>
         )}
       </section>
-    </div>
-  ), document.body);
+    </div>,
+    document.body
+  );
 });

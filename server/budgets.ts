@@ -57,34 +57,49 @@ export class BudgetService {
 
   get(month: string): MonthlyBudget {
     const range = monthRange(month);
-    const row = this.database.prepare("SELECT * FROM monthly_budgets WHERE month = ?")
-      .get(month) as unknown as BudgetRow | undefined;
-    const spentRow = this.database.prepare(`SELECT COALESCE(SUM(amount_minor), 0) AS value
+    const row = this.database.prepare("SELECT * FROM monthly_budgets WHERE month = ?").get(month) as unknown as
+      BudgetRow | undefined;
+    const spentRow = this.database
+      .prepare(
+        `SELECT COALESCE(SUM(amount_minor), 0) AS value
       FROM transactions WHERE kind = 'expense' AND deleted_at IS NULL AND refunded_at IS NULL
-        AND local_date >= ? AND local_date <= ?`).get(range.start, range.end) as { value: number };
-    const categorySpentRows = this.database.prepare(`SELECT category_id, COALESCE(SUM(amount_minor), 0) AS value
+        AND local_date >= ? AND local_date <= ?`
+      )
+      .get(range.start, range.end) as { value: number };
+    const categorySpentRows = this.database
+      .prepare(
+        `SELECT category_id, COALESCE(SUM(amount_minor), 0) AS value
       FROM transactions WHERE kind = 'expense' AND deleted_at IS NULL AND refunded_at IS NULL
-        AND local_date >= ? AND local_date <= ? GROUP BY category_id`)
+        AND local_date >= ? AND local_date <= ? GROUP BY category_id`
+      )
       .all(range.start, range.end) as unknown as Array<{ category_id: string; value: number }>;
     const spentByCategory = new Map(categorySpentRows.map((item) => [item.category_id, Number(item.value)]));
-    const categoryRows = this.database.prepare(`SELECT b.*, c.name, c.icon, c.color, c.is_archived
+    const categoryRows = this.database
+      .prepare(
+        `SELECT b.*, c.name, c.icon, c.color, c.is_archived
       FROM category_monthly_budgets b JOIN categories c ON c.id = b.category_id
-      WHERE b.month = ? ORDER BY b.amount_minor DESC, c.sort_order, c.name`)
+      WHERE b.month = ? ORDER BY b.amount_minor DESC, c.sort_order, c.name`
+      )
       .all(month) as unknown as CategoryBudgetRow[];
     const spentMinor = Number(spentRow.value);
-    const fixedRow = this.database.prepare(`SELECT COALESCE(SUM(t.amount_minor), 0) AS value
+    const fixedRow = this.database
+      .prepare(
+        `SELECT COALESCE(SUM(t.amount_minor), 0) AS value
       FROM transactions t JOIN categories c ON c.id = t.category_id
       WHERE t.kind = 'expense' AND t.deleted_at IS NULL AND t.refunded_at IS NULL AND c.is_fixed = 1
-        AND t.local_date >= ? AND t.local_date <= ?`).get(range.start, range.end) as { value: number };
+        AND t.local_date >= ? AND t.local_date <= ?`
+      )
+      .get(range.start, range.end) as { value: number };
     const fixedSpentMinor = Number(fixedRow.value);
     const today = ledgerDate(this.timezone());
     const todayMonth = today.slice(0, 7);
     const elapsedDays = month < todayMonth ? range.days : month > todayMonth ? 0 : Number(today.slice(8, 10));
     const remainingDays = month === todayMonth ? Math.max(0, range.days - elapsedDays) : 0;
     // Fixed expenses (rent, insurance) happen once a month, so only the other spending is extrapolated by day.
-    const forecastMinor = month === todayMonth && elapsedDays > 0
-      ? fixedSpentMinor + Math.round((spentMinor - fixedSpentMinor) / elapsedDays * range.days)
-      : spentMinor;
+    const forecastMinor =
+      month === todayMonth && elapsedDays > 0
+        ? fixedSpentMinor + Math.round(((spentMinor - fixedSpentMinor) / elapsedDays) * range.days)
+        : spentMinor;
     const remainingMinor = row?.total_minor == null ? null : Number(row.total_minor) - spentMinor;
     return {
       month,
@@ -96,9 +111,8 @@ export class BudgetService {
       elapsedDays,
       daysInMonth: range.days,
       remainingDays,
-      recommendedDailyMinor: remainingMinor == null || remainingDays <= 0
-        ? null
-        : Math.max(0, Math.round(remainingMinor / remainingDays)),
+      recommendedDailyMinor:
+        remainingMinor == null || remainingDays <= 0 ? null : Math.max(0, Math.round(remainingMinor / remainingDays)),
       categories: categoryRows.map((item) => {
         const categorySpent = spentByCategory.get(item.category_id) ?? 0;
         return {
@@ -110,7 +124,7 @@ export class BudgetService {
           budgetMinor: Number(item.amount_minor),
           spentMinor: categorySpent,
           remainingMinor: Number(item.amount_minor) - categorySpent,
-          progressPercent: Number(item.amount_minor) > 0 ? categorySpent / Number(item.amount_minor) * 100 : 0
+          progressPercent: Number(item.amount_minor) > 0 ? (categorySpent / Number(item.amount_minor)) * 100 : 0
         };
       }),
       updatedAt: row?.updated_at ?? null
@@ -119,11 +133,14 @@ export class BudgetService {
 
   snapshot(month: string): BudgetSnapshot | null {
     budgetMonthSchema.parse(month);
-    const row = this.database.prepare("SELECT * FROM monthly_budgets WHERE month = ?")
-      .get(month) as unknown as BudgetRow | undefined;
+    const row = this.database.prepare("SELECT * FROM monthly_budgets WHERE month = ?").get(month) as unknown as
+      BudgetRow | undefined;
     if (!row) return null;
-    const categories = this.database.prepare(`SELECT month, category_id, amount_minor, created_at, updated_at
-      FROM category_monthly_budgets WHERE month = ? ORDER BY category_id`)
+    const categories = this.database
+      .prepare(
+        `SELECT month, category_id, amount_minor, created_at, updated_at
+      FROM category_monthly_budgets WHERE month = ? ORDER BY category_id`
+      )
       .all(month) as unknown as CategoryBudgetRow[];
     return {
       month: row.month,
@@ -140,17 +157,21 @@ export class BudgetService {
   }
 
   snapshotsForCategory(categoryId: string): BudgetSnapshot[] {
-    const rows = this.database.prepare(
-      "SELECT month FROM category_monthly_budgets WHERE category_id = ? ORDER BY month"
-    ).all(categoryId) as unknown as Array<{ month: string }>;
+    const rows = this.database
+      .prepare("SELECT month FROM category_monthly_budgets WHERE category_id = ? ORDER BY month")
+      .all(categoryId) as unknown as Array<{ month: string }>;
     return rows.map((item) => this.snapshot(item.month)).filter((item): item is BudgetSnapshot => Boolean(item));
   }
 
-  put(month: string, rawInput: MonthlyBudgetInput, options: {
-    actor?: Actor;
-    idempotencyKey?: string | null;
-    withinTransaction?: boolean;
-  } = {}): MonthlyBudget {
+  put(
+    month: string,
+    rawInput: MonthlyBudgetInput,
+    options: {
+      actor?: Actor;
+      idempotencyKey?: string | null;
+      withinTransaction?: boolean;
+    } = {}
+  ): MonthlyBudget {
     budgetMonthSchema.parse(month);
     const input = monthlyBudgetInputSchema.parse(rawInput);
     if (input.totalMinor === null && input.categories.length === 0) {
@@ -161,12 +182,13 @@ export class BudgetService {
       `budget.put:${month}`,
       input,
       options.withinTransaction ?? false,
-      () => this.writeBudget(
-        month,
-        input,
-        options.actor ?? "user",
-        (options.withinTransaction ?? false) || Boolean(options.idempotencyKey)
-      )
+      () =>
+        this.writeBudget(
+          month,
+          input,
+          options.actor ?? "user",
+          (options.withinTransaction ?? false) || Boolean(options.idempotencyKey)
+        )
     );
   }
 
@@ -187,9 +209,12 @@ export class BudgetService {
     if (!withinTransaction) this.database.exec("BEGIN IMMEDIATE");
     try {
       const now = new Date().toISOString();
-      this.database.prepare(`INSERT INTO monthly_budgets(month, total_minor, created_at, updated_at)
+      this.database
+        .prepare(
+          `INSERT INTO monthly_budgets(month, total_minor, created_at, updated_at)
         VALUES (?, ?, ?, ?)
-        ON CONFLICT(month) DO UPDATE SET total_minor = excluded.total_minor, updated_at = excluded.updated_at`)
+        ON CONFLICT(month) DO UPDATE SET total_minor = excluded.total_minor, updated_at = excluded.updated_at`
+        )
         .run(month, input.totalMinor, current?.createdAt ?? now, now);
       this.database.prepare("DELETE FROM category_monthly_budgets WHERE month = ?").run(month);
       const insert = this.database.prepare(`INSERT INTO category_monthly_budgets(
@@ -208,11 +233,15 @@ export class BudgetService {
     }
   }
 
-  delete(month: string, expectedUpdatedAt: string, options: {
-    actor?: Actor;
-    idempotencyKey?: string | null;
-    withinTransaction?: boolean;
-  } = {}): { month: string; deleted: true } {
+  delete(
+    month: string,
+    expectedUpdatedAt: string,
+    options: {
+      actor?: Actor;
+      idempotencyKey?: string | null;
+      withinTransaction?: boolean;
+    } = {}
+  ): { month: string; deleted: true } {
     budgetMonthSchema.parse(month);
     return this.withIdempotency(
       options.idempotencyKey ?? null,
@@ -226,7 +255,8 @@ export class BudgetService {
         const nested = (options.withinTransaction ?? false) || Boolean(options.idempotencyKey);
         if (!nested) this.database.exec("BEGIN IMMEDIATE");
         try {
-          this.database.prepare("DELETE FROM monthly_budgets WHERE month = ? AND updated_at = ?")
+          this.database
+            .prepare("DELETE FROM monthly_budgets WHERE month = ? AND updated_at = ?")
             .run(month, expectedUpdatedAt);
           this.repository.audit(options.actor ?? "user", "budget.delete", "budget", month, {
             changedFields: ["totalMinor", "categories"],
@@ -251,23 +281,27 @@ export class BudgetService {
       this.database.prepare("DELETE FROM monthly_budgets WHERE month = ?").run(month);
       return;
     }
-    this.database.prepare(`INSERT INTO monthly_budgets(month, total_minor, created_at, updated_at)
+    this.database
+      .prepare(
+        `INSERT INTO monthly_budgets(month, total_minor, created_at, updated_at)
       VALUES (?, ?, ?, ?)
       ON CONFLICT(month) DO UPDATE SET total_minor = excluded.total_minor,
-        created_at = excluded.created_at, updated_at = excluded.updated_at`)
+        created_at = excluded.created_at, updated_at = excluded.updated_at`
+      )
       .run(before.month, before.totalMinor, before.createdAt, before.updatedAt);
     this.database.prepare("DELETE FROM category_monthly_budgets WHERE month = ?").run(month);
     const insert = this.database.prepare(`INSERT INTO category_monthly_budgets(
       month, category_id, amount_minor, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?)`);
-    before.categories.forEach((item) => insert.run(
-      before.month, item.categoryId, item.amountMinor, item.createdAt, item.updatedAt
-    ));
+    before.categories.forEach((item) =>
+      insert.run(before.month, item.categoryId, item.amountMinor, item.createdAt, item.updatedAt)
+    );
   }
 
   exportData(): BudgetSnapshot[] {
-    const rows = this.database.prepare("SELECT month FROM monthly_budgets ORDER BY month")
-      .all() as unknown as Array<{ month: string }>;
+    const rows = this.database.prepare("SELECT month FROM monthly_budgets ORDER BY month").all() as unknown as Array<{
+      month: string;
+    }>;
     return rows.map((row) => this.snapshot(row.month)).filter((item): item is BudgetSnapshot => Boolean(item));
   }
 
@@ -280,12 +314,18 @@ export class BudgetService {
   ): T {
     if (!key) return run();
     const hash = stableHash(input);
-    const existing = this.database.prepare(`SELECT operation, request_hash, result_json
-      FROM matter_idempotency WHERE idempotency_key = ?`).get(key) as {
-        operation: string;
-        request_hash: string;
-        result_json: string;
-      } | undefined;
+    const existing = this.database
+      .prepare(
+        `SELECT operation, request_hash, result_json
+      FROM matter_idempotency WHERE idempotency_key = ?`
+      )
+      .get(key) as
+      | {
+          operation: string;
+          request_hash: string;
+          result_json: string;
+        }
+      | undefined;
     if (existing) {
       if (existing.operation !== operation || existing.request_hash !== hash) {
         throw new ConflictError("相同幂等键已用于不同的预算操作");
@@ -295,9 +335,13 @@ export class BudgetService {
     if (!withinTransaction) this.database.exec("BEGIN IMMEDIATE");
     try {
       const result = run();
-      this.database.prepare(`INSERT INTO matter_idempotency(
+      this.database
+        .prepare(
+          `INSERT INTO matter_idempotency(
         idempotency_key, operation, request_hash, result_json, created_at
-      ) VALUES (?, ?, ?, ?, ?)`).run(key, operation, hash, JSON.stringify(result), new Date().toISOString());
+      ) VALUES (?, ?, ?, ?, ?)`
+        )
+        .run(key, operation, hash, JSON.stringify(result), new Date().toISOString());
       if (!withinTransaction) this.database.exec("COMMIT");
       return result;
     } catch (error) {

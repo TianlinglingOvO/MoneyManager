@@ -1,11 +1,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, LogIn, RefreshCw, ShieldX, WifiOff } from "lucide-react";
-import {
-  getConnectionIssue,
-  subscribeConnectionIssue,
-  type ConnectionIssueCode
-} from "../connection-status";
+import { getConnectionIssue, subscribeConnectionIssue, type ConnectionIssueCode } from "../connection-status";
 
 const content: Record<ConnectionIssueCode, { title: string; description: string }> = {
   AUTH_EXPIRED: {
@@ -51,18 +47,34 @@ export function ConnectionBanner() {
   };
 
   return (
-    <section className={`connection-banner connection-banner--${issue.code.toLowerCase()}`} role="alert" aria-live="assertive">
-      <span className="connection-banner__icon"><Icon size={21} /></span>
+    <section
+      className={`connection-banner connection-banner--${issue.code.toLowerCase()}`}
+      role="alert"
+      aria-live="assertive"
+    >
+      <span className="connection-banner__icon">
+        <Icon size={21} />
+      </span>
       <div className="connection-banner__copy">
         <strong>{copy.title}</strong>
         <p>{copy.description}</p>
       </div>
       <div className="connection-banner__actions">
-        {canLogin && <a className="primary-button" href="/auth/refresh"><LogIn size={17} />重新登录</a>}
+        {canLogin && (
+          <a className="primary-button" href="/auth/refresh">
+            <LogIn size={17} />
+            重新登录
+          </a>
+        )}
         <button className="secondary-button" type="button" disabled={retrying} onClick={retry}>
-          <RefreshCw className={retrying ? "spin" : undefined} size={17} />{retrying ? "正在重试" : "重试"}
+          <RefreshCw className={retrying ? "spin" : undefined} size={17} />
+          {retrying ? "正在重试" : "重试"}
         </button>
-        {canLogin && <a className="connection-banner__reset" href="/cdn-cgi/access/logout">仍无法登录？重置登录状态</a>}
+        {canLogin && (
+          <a className="connection-banner__reset" href="/cdn-cgi/access/logout">
+            仍无法登录？重置登录状态
+          </a>
+        )}
       </div>
     </section>
   );

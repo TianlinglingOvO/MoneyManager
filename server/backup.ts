@@ -66,12 +66,23 @@ export class BackupService {
   ) {}
 
   private upsertSetting(key: string, value: string, at = new Date().toISOString()): void {
-    this.database.prepare(`INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(key, value, at);
+    this.database
+      .prepare(
+        `INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      )
+      .run(key, value, at);
   }
 
-  status(): { lastSuccessAt: string | null; remoteConfigured: boolean; local: BackupCheckStatus; remote: BackupCheckStatus; restoreVerification: BackupCheckStatus } {
-    const rows = this.database.prepare("SELECT key, value FROM settings WHERE key LIKE 'backup.%'")
+  status(): {
+    lastSuccessAt: string | null;
+    remoteConfigured: boolean;
+    local: BackupCheckStatus;
+    remote: BackupCheckStatus;
+    restoreVerification: BackupCheckStatus;
+  } {
+    const rows = this.database
+      .prepare("SELECT key, value FROM settings WHERE key LIKE 'backup.%'")
       .all() as unknown as Array<{ key: string; value: string }>;
     const map = new Map(rows.map((row) => [row.key, row.value]));
     const configured = Boolean(this.config.backupAgeRecipient && this.config.rcloneRemote);
@@ -79,7 +90,8 @@ export class BackupService {
       const lastAttemptAt = map.get(`${prefix}.lastAttemptAt`) ?? null;
       const lastSuccessAt = map.get(`${prefix}.lastSuccessAt`) ?? null;
       let state = (map.get(`${prefix}.status`) as BackupCheckStatus["state"] | undefined) ?? fallback;
-      if (state === "success" && lastSuccessAt && Date.now() - new Date(lastSuccessAt).getTime() > 48 * 60 * 60 * 1000) state = "stale";
+      if (state === "success" && lastSuccessAt && Date.now() - new Date(lastSuccessAt).getTime() > 48 * 60 * 60 * 1000)
+        state = "stale";
       return { lastAttemptAt, lastSuccessAt, state };
     };
     const legacySuccess = map.get("backup.lastSuccessAt") ?? null;

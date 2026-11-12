@@ -16,7 +16,9 @@ const BillsPage = lazy(() => import("./pages/BillsPage").then((module) => ({ def
 const FundsPage = lazy(() => import("./pages/FundsPage").then((module) => ({ default: module.FundsPage })));
 const ProposalsPage = lazy(() => import("./pages/ProposalsPage").then((module) => ({ default: module.ProposalsPage })));
 const SettingsPage = lazy(() => import("./pages/SettingsPage").then((module) => ({ default: module.SettingsPage })));
-const CategoriesPage = lazy(() => import("./pages/CategoriesPage").then((module) => ({ default: module.CategoriesPage })));
+const CategoriesPage = lazy(() =>
+  import("./pages/CategoriesPage").then((module) => ({ default: module.CategoriesPage }))
+);
 const MattersPage = lazy(() => import("./pages/MattersPage").then((module) => ({ default: module.MattersPage })));
 
 export default function App() {
@@ -38,20 +40,28 @@ export default function App() {
     setEditing(undefined);
     window.requestAnimationFrame(() => entryTrigger.current?.focus());
   }, []);
-  const notify = useCallback((text: string, options?: ToastOptions) => setToast({ id: Date.now(), text, ...options }), []);
+  const notify = useCallback(
+    (text: string, options?: ToastOptions) => setToast({ id: Date.now(), text, ...options }),
+    []
+  );
   const dismissToast = useCallback(() => setToast(null), []);
 
   useEffect(() => {
     let cancelled = false;
-    void api.settings().then(async (settings) => {
-      const initialized = settings.rows.find((row) => row.key === "timezone.initialized")?.value === "true";
-      const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
-      if (!cancelled && !initialized && detected) {
-        await api.updateTimezone(detected);
-        await queryClient.invalidateQueries({ queryKey: ["settings"] });
-      }
-    }).catch(() => undefined);
-    return () => { cancelled = true; };
+    void api
+      .settings()
+      .then(async (settings) => {
+        const initialized = settings.rows.find((row) => row.key === "timezone.initialized")?.value === "true";
+        const detected = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        if (!cancelled && !initialized && detected) {
+          await api.updateTimezone(detected);
+          await queryClient.invalidateQueries({ queryKey: ["settings"] });
+        }
+      })
+      .catch(() => undefined);
+    return () => {
+      cancelled = true;
+    };
   }, [queryClient]);
 
   useEffect(() => {
@@ -65,32 +75,33 @@ export default function App() {
 
   return (
     <ToastContext.Provider value={notify}>
-    <EntryContext.Provider value={{ openEntry, closeEntry }}>
-      <BootSplash />
-      <Suspense fallback={<div className="route-loading" aria-label="页面加载中"><span /></div>}>
-        <Routes>
-          <Route element={<AppShell />}>
-            <Route index element={<InsightsPage />} />
-            <Route path="funds" element={<FundsPage />} />
-            <Route path="bills" element={<BillsPage />} />
-            <Route path="analytics" element={<Navigate to="/" replace />} />
-            <Route path="ai" element={<Navigate to="/" replace />} />
-            <Route path="matters" element={<MattersPage />} />
-            <Route path="proposals" element={<ProposalsPage />} />
-            <Route path="categories" element={<CategoriesPage />} />
-            <Route path="settings" element={<SettingsPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Route>
-        </Routes>
-      </Suspense>
-      <QuickEntry
-        open={entryOpen}
-        transaction={editing}
-        onClose={closeEntry}
-        onSaved={notify}
-      />
-      <Toast message={toast} onDismiss={dismissToast} />
-    </EntryContext.Provider>
+      <EntryContext.Provider value={{ openEntry, closeEntry }}>
+        <BootSplash />
+        <Suspense
+          fallback={
+            <div className="route-loading" aria-label="页面加载中">
+              <span />
+            </div>
+          }
+        >
+          <Routes>
+            <Route element={<AppShell />}>
+              <Route index element={<InsightsPage />} />
+              <Route path="funds" element={<FundsPage />} />
+              <Route path="bills" element={<BillsPage />} />
+              <Route path="analytics" element={<Navigate to="/" replace />} />
+              <Route path="ai" element={<Navigate to="/" replace />} />
+              <Route path="matters" element={<MattersPage />} />
+              <Route path="proposals" element={<ProposalsPage />} />
+              <Route path="categories" element={<CategoriesPage />} />
+              <Route path="settings" element={<SettingsPage />} />
+              <Route path="*" element={<Navigate to="/" replace />} />
+            </Route>
+          </Routes>
+        </Suspense>
+        <QuickEntry open={entryOpen} transaction={editing} onClose={closeEntry} onSaved={notify} />
+        <Toast message={toast} onDismiss={dismissToast} />
+      </EntryContext.Provider>
     </ToastContext.Provider>
   );
 }

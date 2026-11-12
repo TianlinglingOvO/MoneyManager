@@ -7,14 +7,7 @@ export const DEVICE_BACKGROUND_DB_VERSION = 1;
 export const MAX_BACKGROUND_BYTES = 15 * 1024 * 1024;
 export const MAX_BACKGROUND_DIMENSION = 2560;
 
-const allowedImageTypes = new Set([
-  "image/avif",
-  "image/bmp",
-  "image/gif",
-  "image/jpeg",
-  "image/png",
-  "image/webp"
-]);
+const allowedImageTypes = new Set(["image/avif", "image/bmp", "image/gif", "image/jpeg", "image/png", "image/webp"]);
 
 export type DeviceBackgroundErrorCode =
   | "INVALID_TYPE"
@@ -91,7 +84,12 @@ let broadcastChannel: BroadcastChannel | null = null;
 let broadcastInitialized = false;
 
 function isBlobLike(value: Blob): value is Blob {
-  return Boolean(value) && typeof value.size === "number" && typeof value.type === "string" && typeof value.arrayBuffer === "function";
+  return (
+    Boolean(value) &&
+    typeof value.size === "number" &&
+    typeof value.type === "string" &&
+    typeof value.arrayBuffer === "function"
+  );
 }
 
 function revokeActiveUrl(): void {
@@ -173,7 +171,8 @@ function openDatabase(factory: IDBFactory): Promise<IDBDatabase> {
       return;
     }
     request.onupgradeneeded = () => {
-      if (!request.result.objectStoreNames.contains(DEVICE_BACKGROUND_STORE_NAME)) request.result.createObjectStore(DEVICE_BACKGROUND_STORE_NAME);
+      if (!request.result.objectStoreNames.contains(DEVICE_BACKGROUND_STORE_NAME))
+        request.result.createObjectStore(DEVICE_BACKGROUND_STORE_NAME);
     };
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error ?? new Error("IndexedDB open failed"));
@@ -188,7 +187,9 @@ function indexedDbStorage(factory = getIndexedDbFactory()): DeviceBackgroundStor
       const database = await openDatabase(factory);
       try {
         const transaction = database.transaction(DEVICE_BACKGROUND_STORE_NAME, "readonly");
-        const result = await requestResult(transaction.objectStore(DEVICE_BACKGROUND_STORE_NAME).get(DEVICE_BACKGROUND_KEY));
+        const result = await requestResult(
+          transaction.objectStore(DEVICE_BACKGROUND_STORE_NAME).get(DEVICE_BACKGROUND_KEY)
+        );
         return (result as StoredDeviceBackground | undefined) ?? null;
       } finally {
         database.close();
@@ -237,7 +238,9 @@ export function validateDeviceBackgroundFile(file: Blob): void {
   }
 }
 
-function decodeWithImage(file: Blob): Promise<{ image: CanvasImageSource; width: number; height: number; close?: () => void }> {
+function decodeWithImage(
+  file: Blob
+): Promise<{ image: CanvasImageSource; width: number; height: number; close?: () => void }> {
   if (typeof document === "undefined" || typeof Image === "undefined" || typeof URL.createObjectURL !== "function") {
     return Promise.reject(new DeviceBackgroundError("COMPRESSION_UNSUPPORTED", "当前环境无法压缩图片"));
   }
@@ -256,7 +259,9 @@ function decodeWithImage(file: Blob): Promise<{ image: CanvasImageSource; width:
   });
 }
 
-async function decodeImage(file: Blob): Promise<{ image: CanvasImageSource; width: number; height: number; close?: () => void }> {
+async function decodeImage(
+  file: Blob
+): Promise<{ image: CanvasImageSource; width: number; height: number; close?: () => void }> {
   if (typeof createImageBitmap === "function") {
     try {
       const bitmap = await createImageBitmap(file);
@@ -270,10 +275,14 @@ async function decodeImage(file: Blob): Promise<{ image: CanvasImageSource; widt
 
 function canvasToBlob(canvas: HTMLCanvasElement, type: "image/webp" | "image/jpeg", quality: number): Promise<Blob> {
   return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob?.type === type) resolve(blob);
-      else reject(new DeviceBackgroundError("COMPRESSION_FAILED", "图片压缩失败"));
-    }, type, quality);
+    canvas.toBlob(
+      (blob) => {
+        if (blob?.type === type) resolve(blob);
+        else reject(new DeviceBackgroundError("COMPRESSION_FAILED", "图片压缩失败"));
+      },
+      type,
+      quality
+    );
   });
 }
 
@@ -315,7 +324,9 @@ export async function compressDeviceBackground(file: Blob): Promise<CompressedDe
   }
 }
 
-export async function getDeviceBackground(options: Pick<DeviceBackgroundOptions, "storage"> = {}): Promise<DeviceBackground | null> {
+export async function getDeviceBackground(
+  options: Pick<DeviceBackgroundOptions, "storage"> = {}
+): Promise<DeviceBackground | null> {
   initializeBroadcastChannel();
   let value: StoredDeviceBackground | null;
   try {
@@ -327,7 +338,10 @@ export async function getDeviceBackground(options: Pick<DeviceBackgroundOptions,
   return createView(value);
 }
 
-export async function saveDeviceBackground(file: Blob, options: DeviceBackgroundOptions = {}): Promise<DeviceBackground> {
+export async function saveDeviceBackground(
+  file: Blob,
+  options: DeviceBackgroundOptions = {}
+): Promise<DeviceBackground> {
   validateDeviceBackgroundFile(file);
   const storage = requireStorage(options.storage);
   let compressed: CompressedDeviceBackground;
@@ -353,7 +367,10 @@ export async function saveDeviceBackground(file: Blob, options: DeviceBackground
   }
 }
 
-export async function setDeviceBackgroundActive(active: boolean, options: Pick<DeviceBackgroundOptions, "storage"> = {}): Promise<DeviceBackground | null> {
+export async function setDeviceBackgroundActive(
+  active: boolean,
+  options: Pick<DeviceBackgroundOptions, "storage"> = {}
+): Promise<DeviceBackground | null> {
   const storage = requireStorage(options.storage);
   try {
     const current = await storage.get();

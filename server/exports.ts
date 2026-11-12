@@ -30,15 +30,17 @@ export function movementsCsv(funds: FundsExport): string {
   const names = accountNames(funds);
   return toCsv([
     ["日期", "账户", "变化金额（元）", "来源类型", "来源 ID", "创建时间", "币种"],
-    ...funds.movements.filter((movement) => movement.sourceType !== "adjustment").map((movement) => [
-      movement.localDate,
-      names.get(String(movement.accountId)) ?? "",
-      minorToDecimal(Number(movement.deltaMinor)),
-      movement.sourceType,
-      movement.sourceId,
-      movement.createdAt,
-      movement.currency
-    ])
+    ...funds.movements
+      .filter((movement) => movement.sourceType !== "adjustment")
+      .map((movement) => [
+        movement.localDate,
+        names.get(String(movement.accountId)) ?? "",
+        minorToDecimal(Number(movement.deltaMinor)),
+        movement.sourceType,
+        movement.sourceId,
+        movement.createdAt,
+        movement.currency
+      ])
   ]);
 }
 

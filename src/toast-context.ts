@@ -29,8 +29,13 @@ export function offerUndo(notify: Notify, text: string, restore: () => Promise<u
       label: "撤销",
       run: () => {
         restore()
-          .then(() => { onRestored(); notify("已恢复"); })
-          .catch((reason: unknown) => notify(reason instanceof Error ? reason.message : "恢复失败，可以在回收站中恢复", { tone: "error" }));
+          .then(() => {
+            onRestored();
+            notify("已恢复");
+          })
+          .catch((reason: unknown) =>
+            notify(reason instanceof Error ? reason.message : "恢复失败，可以在回收站中恢复", { tone: "error" })
+          );
       }
     }
   });

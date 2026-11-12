@@ -21,9 +21,18 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-function renderWithProviders(node: ReactNode, notify: (text: string, options?: ToastOptions) => void = () => undefined) {
+function renderWithProviders(
+  node: ReactNode,
+  notify: (text: string, options?: ToastOptions) => void = () => undefined
+) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><MemoryRouter><ToastContext.Provider value={notify}>{node}</ToastContext.Provider></MemoryRouter></QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <MemoryRouter>
+        <ToastContext.Provider value={notify}>{node}</ToastContext.Provider>
+      </MemoryRouter>
+    </QueryClientProvider>
+  );
 }
 
 const category: Category = {
@@ -67,15 +76,21 @@ describe("撤销提示", () => {
     const run = vi.fn();
     render(<Toast message={{ id: 1, text: "已移入回收站", action: { label: "撤销", run } }} onDismiss={dismiss} />);
 
-    act(() => { vi.advanceTimersByTime(toastDurations.plain + 100); });
+    act(() => {
+      vi.advanceTimersByTime(toastDurations.plain + 100);
+    });
     expect(dismiss).not.toHaveBeenCalled();
 
     fireEvent.mouseEnter(screen.getByRole("status"));
-    act(() => { vi.advanceTimersByTime(toastDurations.withAction * 2); });
+    act(() => {
+      vi.advanceTimersByTime(toastDurations.withAction * 2);
+    });
     expect(dismiss).not.toHaveBeenCalled();
 
     fireEvent.mouseLeave(screen.getByRole("status"));
-    act(() => { vi.advanceTimersByTime(toastDurations.withAction); });
+    act(() => {
+      vi.advanceTimersByTime(toastDurations.withAction);
+    });
     expect(dismiss).toHaveBeenCalledTimes(1);
   });
 
@@ -106,7 +121,9 @@ describe("撤销提示", () => {
   it("记账弹窗移入回收站不再弹浏览器确认，并可一键撤销", async () => {
     const confirm = vi.spyOn(window, "confirm");
     vi.spyOn(api, "categories").mockResolvedValue([category]);
-    const remove = vi.spyOn(api, "deleteTransaction").mockResolvedValue({ ...transaction, deletedAt: "2026-09-24T00:00:00.000Z" });
+    const remove = vi
+      .spyOn(api, "deleteTransaction")
+      .mockResolvedValue({ ...transaction, deletedAt: "2026-09-24T00:00:00.000Z" });
     const restore = vi.spyOn(api, "restoreTransaction").mockResolvedValue(transaction);
     const notify = vi.fn();
     renderWithProviders(<QuickEntry open transaction={transaction} onClose={() => undefined} />, notify);
@@ -114,7 +131,12 @@ describe("撤销提示", () => {
     fireEvent.click(await screen.findByRole("button", { name: /移入回收站/ }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith(transaction.id, transaction.updatedAt));
     expect(confirm).not.toHaveBeenCalled();
-    await waitFor(() => expect(notify).toHaveBeenCalledWith("已移入回收站", expect.objectContaining({ action: expect.objectContaining({ label: "撤销" }) })));
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "已移入回收站",
+        expect.objectContaining({ action: expect.objectContaining({ label: "撤销" }) })
+      )
+    );
 
     const options = notify.mock.calls.find(([text]) => text === "已移入回收站")![1] as ToastOptions;
     options.action!.run();
@@ -138,13 +160,34 @@ describe("近期续费卡片文案", () => {
 
 describe("OpenClaw 每日提醒状态文案", () => {
   it("区分未启用、已提醒、无待办、失败和尚未检查", () => {
-    const base = { configured: true, time: "09:00", lastCheckedDate: null, lastSentDate: null, lastAttemptAt: null, state: "idle" as const };
+    const base = {
+      configured: true,
+      time: "09:00",
+      lastCheckedDate: null,
+      lastSentDate: null,
+      lastAttemptAt: null,
+      state: "idle" as const
+    };
     expect(reminderHeadline(undefined, "2026-09-24")).toBe("未启用");
     expect(reminderHeadline({ ...base, configured: false, state: "not_configured" }, "2026-09-24")).toBe("未启用");
-    expect(reminderHeadline({ ...base, state: "sent", lastCheckedDate: "2026-09-24", lastSentDate: "2026-09-24" }, "2026-09-24")).toBe("今日已提醒");
-    expect(reminderHeadline({ ...base, state: "nothing", lastCheckedDate: "2026-09-24" }, "2026-09-24")).toBe("今日无待办");
-    expect(reminderHeadline({ ...base, state: "failed", lastCheckedDate: "2026-09-24" }, "2026-09-24")).toBe("今日提醒失败，稍后重试");
-    expect(reminderHeadline({ ...base, state: "sent", lastCheckedDate: "2026-09-23", lastSentDate: "2026-09-23" }, "2026-09-24")).toBe("今天尚未检查");
+    expect(
+      reminderHeadline(
+        { ...base, state: "sent", lastCheckedDate: "2026-09-24", lastSentDate: "2026-09-24" },
+        "2026-09-24"
+      )
+    ).toBe("今日已提醒");
+    expect(reminderHeadline({ ...base, state: "nothing", lastCheckedDate: "2026-09-24" }, "2026-09-24")).toBe(
+      "今日无待办"
+    );
+    expect(reminderHeadline({ ...base, state: "failed", lastCheckedDate: "2026-09-24" }, "2026-09-24")).toBe(
+      "今日提醒失败，稍后重试"
+    );
+    expect(
+      reminderHeadline(
+        { ...base, state: "sent", lastCheckedDate: "2026-09-23", lastSentDate: "2026-09-23" },
+        "2026-09-24"
+      )
+    ).toBe("今天尚未检查");
   });
 });
 

@@ -2,9 +2,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
 const url = process.env.MCP_SMOKE_URL ?? "http://127.0.0.1:8788/mcp";
-const headers = process.env.MCP_SMOKE_TOKEN
-  ? { Authorization: `Bearer ${process.env.MCP_SMOKE_TOKEN}` }
-  : undefined;
+const headers = process.env.MCP_SMOKE_TOKEN ? { Authorization: `Bearer ${process.env.MCP_SMOKE_TOKEN}` } : undefined;
 const client = new Client({ name: "money-manager-smoke", version: "1.0.0" });
 const transport = new StreamableHTTPClientTransport(new URL(url), { requestInit: { headers } });
 
@@ -17,7 +15,12 @@ function textPayload(result) {
 try {
   await client.connect(transport);
   const tools = await client.listTools();
-  console.log(`tools:${tools.tools.map((tool) => tool.name).sort().join(",")}`);
+  console.log(
+    `tools:${tools.tools
+      .map((tool) => tool.name)
+      .sort()
+      .join(",")}`
+  );
   if (process.env.MCP_SMOKE_ALLOW_PROPOSAL === "1") {
     const categoriesResult = await client.callTool({ name: "list_categories", arguments: { kind: "expense" } });
     const categories = textPayload(categoriesResult);

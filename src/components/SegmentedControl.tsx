@@ -21,7 +21,13 @@ export function SegmentedControl<T extends string>({
   return (
     <div className={`segmented-control ${className}`.trim()} role="group" aria-label={label}>
       {options.map((option) => (
-        <button key={option.value} type="button" className={value === option.value ? "is-active" : ""} aria-pressed={value === option.value} onClick={() => onChange(option.value)}>
+        <button
+          key={option.value}
+          type="button"
+          className={value === option.value ? "is-active" : ""}
+          aria-pressed={value === option.value}
+          onClick={() => onChange(option.value)}
+        >
           {option.label}
         </button>
       ))}

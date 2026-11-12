@@ -46,7 +46,9 @@ function renderPage(initialEntries = ["/bills?view=ledger&period=month&anchor=20
   return render(
     <QueryClientProvider client={client}>
       <MemoryRouter initialEntries={initialEntries}>
-        <EntryContext.Provider value={value}><BillsPage /></EntryContext.Provider>
+        <EntryContext.Provider value={value}>
+          <BillsPage />
+        </EntryContext.Provider>
       </MemoryRouter>
     </QueryClientProvider>
   );
@@ -65,9 +67,13 @@ describe("账单页移动查询", () => {
     const search = screen.getByPlaceholderText("搜索备注、分类或金额");
     const initialCalls = transactions.mock.calls.length;
     fireEvent.change(search, { target: { value: "晚餐" } });
-    await act(async () => { await vi.advanceTimersByTimeAsync(299); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(299);
+    });
     expect(transactions.mock.calls.length).toBe(initialCalls);
-    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1);
+    });
     expect(transactions.mock.calls.some(([filters]) => filters.search === "晚餐")).toBe(true);
   });
 
@@ -75,14 +81,22 @@ describe("账单页移动查询", () => {
     vi.spyOn(api, "report").mockResolvedValue(report);
     vi.spyOn(api, "categories").mockResolvedValue([]);
     const totals = vi.spyOn(api, "dailyTotals").mockResolvedValue([]);
-    const transactions = vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
+    const transactions = vi
+      .spyOn(api, "transactions")
+      .mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
     renderPage();
 
     fireEvent.change(screen.getByPlaceholderText("搜索备注、分类或金额"), { target: { value: "35" } });
     const scope = await screen.findByRole("group", { name: "搜索范围" }, { timeout: 2000 });
     expect(within(scope).getByRole("button", { name: "本月" })).toHaveAttribute("aria-pressed", "true");
     fireEvent.click(within(scope).getByRole("button", { name: "全部时间" }));
-    await waitFor(() => expect(transactions.mock.calls.some(([filters]) => filters.search === "35" && filters.start === undefined && filters.end === undefined)).toBe(true));
+    await waitFor(() =>
+      expect(
+        transactions.mock.calls.some(
+          ([filters]) => filters.search === "35" && filters.start === undefined && filters.end === undefined
+        )
+      ).toBe(true)
+    );
     expect(totals.mock.calls.some(([filters]) => filters.search === "35" && filters.start === "1970-01-01")).toBe(true);
     expect(document.querySelector(".period-switcher--static")).toHaveTextContent("全部时间");
     const exportLink = screen.getAllByRole("link", { name: /导出当前视图/ })[0]!;
@@ -113,7 +127,10 @@ describe("账单页移动查询", () => {
     expect(within(dialog).getByRole("group", { name: "收支筛选" })).toBeInTheDocument();
     expect(within(dialog).getByRole("combobox", { name: "筛选分类" })).toBeInTheDocument();
     expect(within(dialog).queryByRole("button", { name: "回收站" })).not.toBeInTheDocument();
-    expect(within(dialog).getByRole("link", { name: /导出当前视图/ })).toHaveAttribute("href", expect.stringContaining("/api/v1/transactions.csv?start=2026-08-01&end=2026-08-31"));
+    expect(within(dialog).getByRole("link", { name: /导出当前视图/ })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/api/v1/transactions.csv?start=2026-08-01&end=2026-08-31")
+    );
     fireEvent.keyDown(document, { key: "Escape" });
     expect(dialog.closest(".modal-backdrop")).toHaveClass("is-closing");
     await waitFor(() => expect(screen.queryByRole("dialog", { name: "账单筛选" })).not.toBeInTheDocument());
@@ -134,7 +151,14 @@ describe("账单分类筛选接线", () => {
     createdAt: "2026-08-01T00:00:00.000Z",
     updatedAt: "2026-08-01T00:00:00.000Z"
   };
-  const incomeCategory: Category = { ...expenseCategory, id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb", kind: "income", name: "工资", icon: "💰", color: "#3E8066" };
+  const incomeCategory: Category = {
+    ...expenseCategory,
+    id: "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",
+    kind: "income",
+    name: "工资",
+    icon: "💰",
+    color: "#3E8066"
+  };
 
   function mockLedger(categories: Category[] | Promise<Category[]>) {
     vi.spyOn(api, "report").mockResolvedValue(report);
@@ -197,8 +221,14 @@ describe("账单分类筛选接线", () => {
 
   it("URL 带入分类而分类尚未加载时显示已选分类，加载后显示分类名", async () => {
     let resolveCategories!: (value: Category[]) => void;
-    mockLedger(new Promise<Category[]>((resolve) => { resolveCategories = resolve; }));
-    const { container } = renderPage([`/bills?view=ledger&period=month&anchor=2026-08-01&kind=expense&categoryId=${expenseCategory.id}`]);
+    mockLedger(
+      new Promise<Category[]>((resolve) => {
+        resolveCategories = resolve;
+      })
+    );
+    const { container } = renderPage([
+      `/bills?view=ledger&period=month&anchor=2026-08-01&kind=expense&categoryId=${expenseCategory.id}`
+    ]);
     const trigger = await desktopControls(container).findByRole("combobox", { name: "筛选分类" });
     expect(trigger).toHaveTextContent("已选分类");
     expect(trigger).toHaveClass("is-filtered");
@@ -243,7 +273,18 @@ describe("编辑弹窗中的全额退款", () => {
     deletedAt: null
   };
 
-  const foodCategory = { id: "11111111-1111-4111-8111-111111111111", kind: "expense" as const, name: "餐饮", icon: "饭", color: "#D66A4C", sortOrder: 0, isArchived: false, transactionCount: 1, createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z" };
+  const foodCategory = {
+    id: "11111111-1111-4111-8111-111111111111",
+    kind: "expense" as const,
+    name: "餐饮",
+    icon: "饭",
+    color: "#D66A4C",
+    sortOrder: 0,
+    isArchived: false,
+    transactionCount: 1,
+    createdAt: "2026-08-01T00:00:00.000Z",
+    updatedAt: "2026-08-01T00:00:00.000Z"
+  };
 
   function renderEntry(value: Transaction) {
     const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
@@ -253,7 +294,9 @@ describe("编辑弹窗中的全额退款", () => {
       <QueryClientProvider client={client}>
         <LedgerClockProvider>
           <ToastContext.Provider value={notify}>
-            <MemoryRouter><QuickEntry open transaction={value} onClose={onClose} /></MemoryRouter>
+            <MemoryRouter>
+              <QuickEntry open transaction={value} onClose={onClose} />
+            </MemoryRouter>
           </ToastContext.Provider>
         </LedgerClockProvider>
       </QueryClientProvider>
@@ -263,10 +306,17 @@ describe("编辑弹窗中的全额退款", () => {
 
   it("账单行不再放退款按钮，退款在编辑弹窗里确认后执行", async () => {
     const confirm = vi.spyOn(window, "confirm");
-    vi.spyOn(api, "settings").mockResolvedValue({ currency: "CNY", timezone: "Asia/Shanghai", today: "2026-08-20", rows: [] });
+    vi.spyOn(api, "settings").mockResolvedValue({
+      currency: "CNY",
+      timezone: "Asia/Shanghai",
+      today: "2026-08-20",
+      rows: []
+    });
     vi.spyOn(api, "categories").mockResolvedValue([foodCategory]);
     vi.spyOn(api, "fundsSummary").mockResolvedValue(funds);
-    const refund = vi.spyOn(api, "refundTransaction").mockResolvedValue({ ...transaction, refundedAt: "2026-08-11T00:00:00.000Z" });
+    const refund = vi
+      .spyOn(api, "refundTransaction")
+      .mockResolvedValue({ ...transaction, refundedAt: "2026-08-11T00:00:00.000Z" });
     renderEntry(transaction);
 
     fireEvent.click(await screen.findByRole("button", { name: /全额退款/ }));
@@ -284,12 +334,38 @@ describe("编辑弹窗中的全额退款", () => {
   });
 
   it("没有账户的旧账退款必须选择人民币到账账户", async () => {
-    const cny = { id: accountId, name: "微信", icon: "微", currency: "CNY" as const, aliases: [], openingBalanceMinor: 0, balanceMinor: 10_000, openedOn: "2026-08-01", isArchived: false, isUnused: false, createdAt: "2026-08-01T00:00:00.000Z", updatedAt: "2026-08-01T00:00:00.000Z" };
-    const usd = { ...cny, id: "44444444-4444-4444-8444-444444444444", name: "美元卡", icon: "$", currency: "USD" as const };
-    vi.spyOn(api, "settings").mockResolvedValue({ currency: "CNY", timezone: "Asia/Shanghai", today: "2026-08-20", rows: [] });
+    const cny = {
+      id: accountId,
+      name: "微信",
+      icon: "微",
+      currency: "CNY" as const,
+      aliases: [],
+      openingBalanceMinor: 0,
+      balanceMinor: 10_000,
+      openedOn: "2026-08-01",
+      isArchived: false,
+      isUnused: false,
+      createdAt: "2026-08-01T00:00:00.000Z",
+      updatedAt: "2026-08-01T00:00:00.000Z"
+    };
+    const usd = {
+      ...cny,
+      id: "44444444-4444-4444-8444-444444444444",
+      name: "美元卡",
+      icon: "$",
+      currency: "USD" as const
+    };
+    vi.spyOn(api, "settings").mockResolvedValue({
+      currency: "CNY",
+      timezone: "Asia/Shanghai",
+      today: "2026-08-20",
+      rows: []
+    });
     vi.spyOn(api, "categories").mockResolvedValue([foodCategory]);
     vi.spyOn(api, "fundsSummary").mockResolvedValue({ ...funds, accounts: [cny, usd] });
-    const refund = vi.spyOn(api, "refundTransaction").mockResolvedValue({ ...transaction, refundedAt: "2026-08-11T00:00:00.000Z" });
+    const refund = vi
+      .spyOn(api, "refundTransaction")
+      .mockResolvedValue({ ...transaction, refundedAt: "2026-08-11T00:00:00.000Z" });
     renderEntry({ ...transaction, accountId: null, localDate: "2026-07-10", fundsBaseline: true });
 
     fireEvent.click(await screen.findByRole("button", { name: /全额退款/ }));
@@ -303,7 +379,12 @@ describe("编辑弹窗中的全额退款", () => {
   });
 
   it("已退款的账目锁定字段，只能撤销退款", async () => {
-    vi.spyOn(api, "settings").mockResolvedValue({ currency: "CNY", timezone: "Asia/Shanghai", today: "2026-08-20", rows: [] });
+    vi.spyOn(api, "settings").mockResolvedValue({
+      currency: "CNY",
+      timezone: "Asia/Shanghai",
+      today: "2026-08-20",
+      rows: []
+    });
     vi.spyOn(api, "categories").mockResolvedValue([foodCategory]);
     vi.spyOn(api, "fundsSummary").mockResolvedValue(funds);
     const undo = vi.spyOn(api, "undoTransactionRefund").mockResolvedValue(transaction);

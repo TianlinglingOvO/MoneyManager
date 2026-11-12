@@ -22,7 +22,11 @@ describe("洞察同进度文案", () => {
   it("明细行写出上期金额，上期没有时为新增", () => {
     expect(previousAmountLabel(1_000, "up")).toBe("上期 ¥10.00");
     expect(previousAmountLabel(0, "new")).toBe("上期没有");
-    expect(categoryDetailAriaLabel("日用", 3_000, 1_000, 200, "up")).toBe("查看日用分类账单，¥30.00，较上期 ¥10.00 增加 200.0%");
-    expect(categoryDetailAriaLabel("午餐", 2_200, 0, null, "new")).toBe("查看午餐分类账单，¥22.00，上期没有此项，本期新增");
+    expect(categoryDetailAriaLabel("日用", 3_000, 1_000, 200, "up")).toBe(
+      "查看日用分类账单，¥30.00，较上期 ¥10.00 增加 200.0%"
+    );
+    expect(categoryDetailAriaLabel("午餐", 2_200, 0, null, "new")).toBe(
+      "查看午餐分类账单，¥22.00，上期没有此项，本期新增"
+    );
   });
 });

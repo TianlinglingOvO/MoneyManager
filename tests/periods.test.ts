@@ -15,7 +15,13 @@ const category: Category = {
   updatedAt: "2026-01-01T00:00:00.000Z"
 };
 
-function transaction(id: string, localDate: string, amountMinor: number, kind: "expense" | "income" = "expense", categoryId = category.id): Transaction {
+function transaction(
+  id: string,
+  localDate: string,
+  amountMinor: number,
+  kind: "expense" | "income" = "expense",
+  categoryId = category.id
+): Transaction {
   return {
     id,
     kind,
@@ -119,7 +125,12 @@ describe("周期与金额计算", () => {
     expect(current.averageUnit).toBe("month");
 
     const empty = calculateFinanceReport({
-      transactions: [], categories: [category], grain: "month", anchor: "2024-02-20", kind: "expense", todayKey: "2026-08-05"
+      transactions: [],
+      categories: [category],
+      grain: "month",
+      anchor: "2024-02-20",
+      kind: "expense",
+      todayKey: "2026-08-05"
     });
     expect(empty.selectedAverageMinor).toBe(0);
     expect(empty.averageDivisor).toBe(29);
@@ -157,9 +168,23 @@ describe("周期与金额计算", () => {
     expect(report.previousRange).toMatchObject({ start: "2026-08-01", end: "2026-08-01" });
     expect(report.selectedTotalMinor).toBe(5_200);
     expect(report.selectedComparison).toMatchObject({ previous: 1_000, delta: 4_200, percent: 420, state: "up" });
-    expect(report.categories).toEqual(expect.arrayContaining([
-      expect.objectContaining({ name: "餐饮", amountMinor: 3_000, previousAmountMinor: 1_000, changePercent: 200, changeState: "up" }),
-      expect.objectContaining({ name: "午餐", amountMinor: 2_200, previousAmountMinor: 0, changePercent: null, changeState: "new" })
-    ]));
+    expect(report.categories).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          name: "餐饮",
+          amountMinor: 3_000,
+          previousAmountMinor: 1_000,
+          changePercent: 200,
+          changeState: "up"
+        }),
+        expect.objectContaining({
+          name: "午餐",
+          amountMinor: 2_200,
+          previousAmountMinor: 0,
+          changePercent: null,
+          changeState: "new"
+        })
+      ])
+    );
   });
 });

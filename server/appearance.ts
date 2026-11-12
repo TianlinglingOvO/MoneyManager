@@ -18,8 +18,9 @@ function channel(hex: string, offset: number): number {
 }
 
 function luminance(hex: string): number {
-  const values = [channel(hex, 1), channel(hex, 3), channel(hex, 5)]
-    .map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  const values = [channel(hex, 1), channel(hex, 3), channel(hex, 5)].map((value) =>
+    value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  );
   return 0.2126 * values[0] + 0.7152 * values[1] + 0.0722 * values[2];
 }
 
@@ -41,7 +42,13 @@ function hexToRgb(hex: string): Rgb {
 }
 
 function rgbToHex({ red, green, blue }: Rgb): `#${string}` {
-  return `#${[red, green, blue].map((value) => Math.round(Math.max(0, Math.min(255, value))).toString(16).padStart(2, "0")).join("")}`.toUpperCase() as `#${string}`;
+  return `#${[red, green, blue]
+    .map((value) =>
+      Math.round(Math.max(0, Math.min(255, value)))
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`.toUpperCase() as `#${string}`;
 }
 
 function rgbToHsl({ red, green, blue }: Rgb): Hsl {
@@ -122,7 +129,9 @@ export class AppearanceService {
   ) {}
 
   get(): AppearancePreferences {
-    const rows = this.database.prepare("SELECT key, value, updated_at FROM settings WHERE key LIKE 'appearance.%'").all() as Array<{
+    const rows = this.database
+      .prepare("SELECT key, value, updated_at FROM settings WHERE key LIKE 'appearance.%'")
+      .all() as Array<{
       key: string;
       value: string;
       updated_at: string;
@@ -134,7 +143,10 @@ export class AppearanceService {
       backgroundPreset: values.get("appearance.backgroundPreset")?.value ?? defaultAppearance.backgroundPreset
     };
     const parsed = appearancePatchSchema.safeParse(candidate);
-    const updatedAt = rows.reduce((latest, row) => row.updated_at > latest ? row.updated_at : latest, defaultAppearance.updatedAt);
+    const updatedAt = rows.reduce(
+      (latest, row) => (row.updated_at > latest ? row.updated_at : latest),
+      defaultAppearance.updatedAt
+    );
     if (!parsed.success) return { ...defaultAppearance, updatedAt };
     return {
       preset: parsed.data.preset ?? defaultAppearance.preset,
@@ -158,7 +170,9 @@ export class AppearanceService {
     this.database.exec("BEGIN IMMEDIATE");
     try {
       for (const [field, value] of Object.entries(normalized)) statement.run(`appearance.${field}`, value, now);
-      this.repository.audit("user", "settings.appearance", "settings", "appearance", { fields: Object.keys(normalized) });
+      this.repository.audit("user", "settings.appearance", "settings", "appearance", {
+        fields: Object.keys(normalized)
+      });
       this.database.exec("COMMIT");
     } catch (error) {
       this.database.exec("ROLLBACK");

@@ -13,16 +13,26 @@ const fallbackAppearance: AppearancePreferences = {
   updatedAt: new Date(0).toISOString()
 };
 
-function normalizeAppearance(value: Partial<AppearancePreferences> | null | undefined, base = fallbackAppearance): AppearancePreferences {
+function normalizeAppearance(
+  value: Partial<AppearancePreferences> | null | undefined,
+  base = fallbackAppearance
+): AppearancePreferences {
   const rawPreset = value?.preset as string | undefined;
   // porcelain and sage-ledger were retired in 2.8.0 and fold into warm-paper.
-  const preset: AppearancePreset = rawPreset === "porcelain" || rawPreset === "sage-ledger" ? "warm-paper"
-    : rawPreset === "warm-paper" || rawPreset === "ink-night" || rawPreset === "auto" ? rawPreset
-      : base.preset;
-  const accent = value?.accent && /^#[0-9a-fA-F]{6}$/.test(value.accent) ? value.accent.toUpperCase() as `#${string}` : base.accent;
-  const backgroundPreset = value?.backgroundPreset && ["plain", "paper", "linen", "mist"].includes(value.backgroundPreset)
-    ? value.backgroundPreset
-    : base.backgroundPreset;
+  const preset: AppearancePreset =
+    rawPreset === "porcelain" || rawPreset === "sage-ledger"
+      ? "warm-paper"
+      : rawPreset === "warm-paper" || rawPreset === "ink-night" || rawPreset === "auto"
+        ? rawPreset
+        : base.preset;
+  const accent =
+    value?.accent && /^#[0-9a-fA-F]{6}$/.test(value.accent)
+      ? (value.accent.toUpperCase() as `#${string}`)
+      : base.accent;
+  const backgroundPreset =
+    value?.backgroundPreset && ["plain", "paper", "linen", "mist"].includes(value.backgroundPreset)
+      ? value.backgroundPreset
+      : base.backgroundPreset;
   return {
     preset,
     accent,
@@ -61,7 +71,13 @@ function contrast(first: string, second: string): number {
 function mix(hex: string, target: "#000000" | "#FFFFFF", amount: number): string {
   const source = rgb(hex);
   const destination = rgb(target);
-  return `#${source.map((value, index) => Math.round(value + (destination[index] - value) * amount).toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+  return `#${source
+    .map((value, index) =>
+      Math.round(value + (destination[index] - value) * amount)
+        .toString(16)
+        .padStart(2, "0")
+    )
+    .join("")}`.toUpperCase();
 }
 
 function readableAccent(hex: string, surface: string): string {
@@ -92,7 +108,9 @@ function usePrefersDark(): boolean {
     if (!query) return;
     const update = () => setDark(query.matches);
     // Phones often flip to dark mode while the PWA is in the background; re-check when it returns too.
-    const updateWhenVisible = () => { if (document.visibilityState === "visible") update(); };
+    const updateWhenVisible = () => {
+      if (document.visibilityState === "visible") update();
+    };
     update();
     query.addEventListener?.("change", update);
     document.addEventListener("visibilitychange", updateWhenVisible);
@@ -113,7 +131,8 @@ function applyAppearance(appearance: AppearancePreferences, prefersDark: boolean
   root.dataset.background = appearance.backgroundPreset;
   root.style.setProperty("--accent", appearance.accent);
   const paper = theme === "ink-night" ? "#242521" : "#FEFCF7";
-  const onAccent = contrast(appearance.accent, "#FFFFFF") >= contrast(appearance.accent, "#000000") ? "#FFFFFF" : "#000000";
+  const onAccent =
+    contrast(appearance.accent, "#FFFFFF") >= contrast(appearance.accent, "#000000") ? "#FFFFFF" : "#000000";
   root.style.setProperty("--on-accent", onAccent);
   root.style.setProperty("--accent-strong", readableAccent(appearance.accent, paper));
   root.style.setProperty("--accent-text", readableAccent(appearance.accent, paper));
@@ -125,7 +144,9 @@ function applyAppearance(appearance: AppearancePreferences, prefersDark: boolean
 
 interface AppearanceContextValue {
   appearance: AppearancePreferences;
-  updateAppearance: (input: Partial<Pick<AppearancePreferences, "preset" | "accent" | "backgroundPreset">>) => Promise<AppearancePreferences>;
+  updateAppearance: (
+    input: Partial<Pick<AppearancePreferences, "preset" | "accent" | "backgroundPreset">>
+  ) => Promise<AppearancePreferences>;
   isSaving: boolean;
   deviceBackground: DeviceBackgroundState;
 }
@@ -183,12 +204,14 @@ export function AppearanceProvider({ children }: { children: React.ReactNode }) 
   }, [deviceBackground.background]);
 
   return (
-    <AppearanceContext.Provider value={{
-      appearance,
-      updateAppearance: async (input) => mutation.mutateAsync(input),
-      isSaving: mutation.isPending,
-      deviceBackground
-    }}>
+    <AppearanceContext.Provider
+      value={{
+        appearance,
+        updateAppearance: async (input) => mutation.mutateAsync(input),
+        isSaving: mutation.isPending,
+        deviceBackground
+      }}
+    >
       {children}
     </AppearanceContext.Provider>
   );

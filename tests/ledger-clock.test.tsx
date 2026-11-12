@@ -14,17 +14,30 @@ afterEach(() => {
 
 function Probe() {
   const clock = useLedgerClock();
-  return <output data-testid="clock">{clock.timezone}|{clock.today}|{clock.isLoading ? "loading" : "ready"}|{clock.isError ? "error" : "ok"}</output>;
+  return (
+    <output data-testid="clock">
+      {clock.timezone}|{clock.today}|{clock.isLoading ? "loading" : "ready"}|{clock.isError ? "error" : "ok"}
+    </output>
+  );
 }
 
 function renderClock(node: ReactNode = <Probe />) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  return render(<QueryClientProvider client={client}><LedgerClockProvider>{node}</LedgerClockProvider></QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <LedgerClockProvider>{node}</LedgerClockProvider>
+    </QueryClientProvider>
+  );
 }
 
 describe("统一账本时钟", () => {
   it("使用服务端时区和账本今天日期", async () => {
-    vi.spyOn(api, "settings").mockResolvedValue({ currency: "CNY", timezone: "Asia/Singapore", today: "2026-08-19", rows: [] });
+    vi.spyOn(api, "settings").mockResolvedValue({
+      currency: "CNY",
+      timezone: "Asia/Singapore",
+      today: "2026-08-19",
+      rows: []
+    });
     renderClock();
 
     await waitFor(() => expect(screen.getByTestId("clock")).toHaveTextContent("Asia/Singapore|2026-08-19|ready|ok"));

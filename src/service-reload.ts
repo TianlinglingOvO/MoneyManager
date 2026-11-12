@@ -17,7 +17,7 @@ export async function requestServiceReload(): Promise<SystemReload | null> {
     });
     if (response.status === 404) return null;
     if (!response.ok) return null;
-    const payload = await response.json() as { data?: SystemReload };
+    const payload = (await response.json()) as { data?: SystemReload };
     return payload.data ?? null;
   } catch {
     return null;
@@ -35,7 +35,7 @@ export async function waitForServiceReady(previousVersion: string, timeoutMs = h
         sawUnavailable = true;
         continue;
       }
-      const body = await response.json() as { status?: string; version?: string };
+      const body = (await response.json()) as { status?: string; version?: string };
       if (body.status !== "ok" || !body.version) {
         sawUnavailable = true;
         continue;

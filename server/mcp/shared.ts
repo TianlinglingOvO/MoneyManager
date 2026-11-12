@@ -22,7 +22,12 @@ export interface McpServices {
 }
 
 /** Idempotency key every direct-mode write must carry. */
-export const directRequestId = z.string().trim().min(8).max(128).regex(/^[A-Za-z0-9._:-]+$/);
+export const directRequestId = z
+  .string()
+  .trim()
+  .min(8)
+  .max(128)
+  .regex(/^[A-Za-z0-9._:-]+$/);
 
 export function textResult(data: unknown) {
   return {
@@ -36,7 +41,8 @@ export function textResult(data: unknown) {
  */
 export function toolAnnotations(name: string): ToolAnnotations {
   if (/^(get|list)_/.test(name)) return { readOnlyHint: true, openWorldHint: false };
-  if (name.startsWith("propose_") || name === "revise_pending_proposal") return { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
+  if (name.startsWith("propose_") || name === "revise_pending_proposal")
+    return { readOnlyHint: false, destructiveHint: false, openWorldHint: false };
   if (/delete|permanently/.test(name) || name === "direct_manage_category" || name === "undo_openclaw_operation") {
     return { readOnlyHint: false, destructiveHint: true, openWorldHint: false };
   }
@@ -45,9 +51,17 @@ export function toolAnnotations(name: string): ToolAnnotations {
 
 /** Wraps `registerTool` so every tool registered afterwards carries its annotations. */
 export function annotateTools(server: McpServer): void {
-  const register = server.registerTool.bind(server) as (name: string, config: { annotations?: ToolAnnotations }, callback: unknown) => unknown;
+  const register = server.registerTool.bind(server) as (
+    name: string,
+    config: { annotations?: ToolAnnotations },
+    callback: unknown
+  ) => unknown;
   server.registerTool = ((name: string, config: { annotations?: ToolAnnotations }, callback: unknown) =>
-    register(name, { ...config, annotations: { ...toolAnnotations(name), ...config.annotations } }, callback)) as unknown as McpServer["registerTool"];
+    register(
+      name,
+      { ...config, annotations: { ...toolAnnotations(name), ...config.annotations } },
+      callback
+    )) as unknown as McpServer["registerTool"];
 }
 
 export function isBodyJsonParseError(error: unknown): boolean {
@@ -75,7 +89,10 @@ export function amountToMinor(amount: number): number {
 }
 
 /** Accepts an account ID, name or alias; ambiguous references fail inside `resolveAccountId`. */
-export function resolveTransactionAccount(funds: FundsService | undefined, value?: string | null): string | null | undefined {
+export function resolveTransactionAccount(
+  funds: FundsService | undefined,
+  value?: string | null
+): string | null | undefined {
   if (value === undefined || value === null || value.trim() === "") return value ?? undefined;
   if (!funds) throw new Error("资金服务尚未启用");
   return z.string().uuid().safeParse(value).success ? value : funds.resolveAccountId(value);
@@ -95,7 +112,10 @@ export function normalizeAccountAmount(
   const account = funds.getAccount(accountId, false);
   if (account.currency === "CNY") return accountWasExplicit ? null : undefined;
   if (accountAmount === undefined) {
-    if (accountWasExplicit) throw new Error(`外币账户 ${account.name} 必须提供 accountAmount；若只有外币金额，必须向用户询问人民币等值，不得查询或猜测汇率`);
+    if (accountWasExplicit)
+      throw new Error(
+        `外币账户 ${account.name} 必须提供 accountAmount；若只有外币金额，必须向用户询问人民币等值，不得查询或猜测汇率`
+      );
     return undefined;
   }
   return amountToMinor(accountAmount);

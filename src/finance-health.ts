@@ -10,7 +10,7 @@ export type {
 
 export function budgetProgress(totalMinor: number | null, spentMinor: number): number | null {
   if (!totalMinor || totalMinor <= 0) return null;
-  return Math.max(0, Math.min(100, spentMinor / totalMinor * 100));
+  return Math.max(0, Math.min(100, (spentMinor / totalMinor) * 100));
 }
 
 export function budgetTone(totalMinor: number | null, spentMinor: number): "normal" | "caution" | "over" {

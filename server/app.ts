@@ -54,10 +54,7 @@ function sameOriginWrites(request: Request, _response: Response, next: NextFunct
  */
 function attachAuthRefreshRoutes(app: express.Express, config: AppConfig, indexPath: string): void {
   app.get("/auth/refresh-boot.js", (_request, response) => {
-    response
-      .type("application/javascript")
-      .set("Cache-Control", noStore)
-      .send(`(async () => {
+    response.type("application/javascript").set("Cache-Control", noStore).send(`(async () => {
   try {
     if ("serviceWorker" in navigator) {
       const registrations = await navigator.serviceWorker.getRegistrations();
@@ -81,7 +78,9 @@ function attachAuthRefreshRoutes(app: express.Express, config: AppConfig, indexP
     response
       .type("html")
       .set("Cache-Control", noStore)
-      .send(`<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在更新 SMB</title></head><body><main><h1>正在更新 SMB</h1><p>个人背景和登录状态会保留，请稍候。</p></main><script src="/auth/refresh-boot.js"></script></body></html>`);
+      .send(
+        `<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>正在更新 SMB</title></head><body><main><h1>正在更新 SMB</h1><p>个人背景和登录状态会保留，请稍候。</p></main><script src="/auth/refresh-boot.js"></script></body></html>`
+      );
   });
 
   app.get("/auth/complete", (_request, response) => {
@@ -96,17 +95,19 @@ function attachAuthRefreshRoutes(app: express.Express, config: AppConfig, indexP
 /** Serves the built PWA with an SPA fallback. Hashed assets are immutable; entry files are never cached. */
 function attachStaticApp(app: express.Express, distPath: string, indexPath: string): void {
   if (!existsSync(indexPath)) return;
-  app.use(express.static(distPath, {
-    index: false,
-    maxAge: "1y",
-    immutable: true,
-    setHeaders: (response, filePath) => {
-      const filename = path.basename(filePath);
-      if (["index.html", "sw.js", "manifest.webmanifest", "theme-boot.js"].includes(filename)) {
-        response.setHeader("Cache-Control", noStore);
+  app.use(
+    express.static(distPath, {
+      index: false,
+      maxAge: "1y",
+      immutable: true,
+      setHeaders: (response, filePath) => {
+        const filename = path.basename(filePath);
+        if (["index.html", "sw.js", "manifest.webmanifest", "theme-boot.js"].includes(filename)) {
+          response.setHeader("Cache-Control", noStore);
+        }
       }
-    }
-  }));
+    })
+  );
   app.get(/.*/, (request, response, next) => {
     const reserved = ["/api/", "/auth/", "/cdn-cgi/"].some((prefix) => request.path.startsWith(prefix));
     if (reserved || request.path === "/mcp" || request.path === "/health") {
@@ -124,7 +125,11 @@ function handleError(error: unknown, request: Request, response: Response, _next
     return;
   }
   if (error instanceof ZodError) {
-    response.status(400).json({ error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message ?? "输入内容有误", issues: error.issues } });
+    response
+      .status(400)
+      .json({
+        error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message ?? "输入内容有误", issues: error.issues }
+      });
     return;
   }
   if (error instanceof AppError) {
@@ -160,24 +165,26 @@ export function createApp(config: AppConfig, database: DatabaseSync): { app: exp
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
-  app.use(helmet({
-    contentSecurityPolicy: {
-      directives: {
-        defaultSrc: ["'self'"],
-        scriptSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
-        // Personal backgrounds are decoded locally and displayed from an
-        // object URL. blob: permits that local image without allowing uploads.
-        imgSrc: ["'self'", "data:", "blob:"],
-        connectSrc: ["'self'"],
-        fontSrc: ["'self'"],
-        objectSrc: ["'none'"],
-        baseUri: ["'self'"],
-        frameAncestors: ["'none'"]
-      }
-    },
-    crossOriginEmbedderPolicy: false
-  }));
+  app.use(
+    helmet({
+      contentSecurityPolicy: {
+        directives: {
+          defaultSrc: ["'self'"],
+          scriptSrc: ["'self'"],
+          styleSrc: ["'self'", "'unsafe-inline'"],
+          // Personal backgrounds are decoded locally and displayed from an
+          // object URL. blob: permits that local image without allowing uploads.
+          imgSrc: ["'self'", "data:", "blob:"],
+          connectSrc: ["'self'"],
+          fontSrc: ["'self'"],
+          objectSrc: ["'none'"],
+          baseUri: ["'self'"],
+          frameAncestors: ["'none'"]
+        }
+      },
+      crossOriginEmbedderPolicy: false
+    })
+  );
   app.use(express.json({ limit: "512kb" }));
   app.use(sameOriginWrites);
 

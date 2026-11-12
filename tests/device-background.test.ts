@@ -33,9 +33,15 @@ afterEach(() => {
 describe("device background", () => {
   it("validates raster image type and original size", () => {
     expect(() => validateDeviceBackgroundFile(validFile())).not.toThrow();
-    expect(() => validateDeviceBackgroundFile(new Blob(["not an image"], { type: "text/plain" }))).toThrowError(DeviceBackgroundError);
+    expect(() => validateDeviceBackgroundFile(new Blob(["not an image"], { type: "text/plain" }))).toThrowError(
+      DeviceBackgroundError
+    );
 
-    const tooLarge = { size: MAX_BACKGROUND_BYTES + 1, type: "image/png", arrayBuffer: async () => new ArrayBuffer(0) } as Blob;
+    const tooLarge = {
+      size: MAX_BACKGROUND_BYTES + 1,
+      type: "image/png",
+      arrayBuffer: async () => new ArrayBuffer(0)
+    } as Blob;
     expect(() => validateDeviceBackgroundFile(tooLarge)).toThrowError(/15 MB/);
   });
 
@@ -67,7 +73,12 @@ describe("device background", () => {
     const unsubscribe = subscribeDeviceBackground(listener);
     await saveDeviceBackground(validFile(), {
       storage,
-      compress: async () => ({ blob: new Blob(["jpeg"], { type: "image/jpeg" }), mimeType: "image/jpeg", width: 1, height: 1 })
+      compress: async () => ({
+        blob: new Blob(["jpeg"], { type: "image/jpeg" }),
+        mimeType: "image/jpeg",
+        width: 1,
+        height: 1
+      })
     });
     await deleteDeviceBackground({ storage });
     unsubscribe();
@@ -103,7 +114,12 @@ describe("device background", () => {
     const storage = createMemoryStorage();
     await saveDeviceBackground(validFile(), {
       storage,
-      compress: async () => ({ blob: new Blob(["image"], { type: "image/webp" }), mimeType: "image/webp", width: 1600, height: 900 })
+      compress: async () => ({
+        blob: new Blob(["image"], { type: "image/webp" }),
+        mimeType: "image/webp",
+        width: 1600,
+        height: 900
+      })
     });
 
     const disabled = await setDeviceBackgroundActive(false, { storage });
@@ -119,7 +135,11 @@ describe("device background", () => {
     const originalIndexedDb = (globalThis as typeof globalThis & { indexedDB?: IDBFactory }).indexedDB;
     try {
       Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: undefined });
-      await expect(saveDeviceBackground(validFile(), { compress: async () => ({ blob: validFile(), mimeType: "image/webp", width: 1, height: 1 }) })).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
+      await expect(
+        saveDeviceBackground(validFile(), {
+          compress: async () => ({ blob: validFile(), mimeType: "image/webp", width: 1, height: 1 })
+        })
+      ).rejects.toMatchObject({ code: "STORAGE_UNAVAILABLE" });
       await expect(getDeviceBackground()).resolves.toBeNull();
     } finally {
       Object.defineProperty(globalThis, "indexedDB", { configurable: true, value: originalIndexedDb });
@@ -129,12 +149,21 @@ describe("device background", () => {
   it("maps storage failures without exposing image contents", async () => {
     const storage = {
       get: async () => null,
-      put: async () => { throw new Error("disk full"); },
+      put: async () => {
+        throw new Error("disk full");
+      },
       delete: async () => undefined
     };
-    await expect(saveDeviceBackground(validFile(), {
-      storage,
-      compress: async () => ({ blob: new Blob(["secret"], { type: "image/jpeg" }), mimeType: "image/jpeg", width: 1, height: 1 })
-    })).rejects.toMatchObject({ code: "STORAGE_FAILED" });
+    await expect(
+      saveDeviceBackground(validFile(), {
+        storage,
+        compress: async () => ({
+          blob: new Blob(["secret"], { type: "image/jpeg" }),
+          mimeType: "image/jpeg",
+          width: 1,
+          height: 1
+        })
+      })
+    ).rejects.toMatchObject({ code: "STORAGE_FAILED" });
   });
 });

@@ -13,9 +13,11 @@ let exitHandler = () => {
 };
 
 export function setReloadExitHandler(handler: (() => void) | null): void {
-  exitHandler = handler ?? (() => {
-    setTimeout(() => process.exit(RELOAD_EXIT_CODE), 300).unref();
-  });
+  exitHandler =
+    handler ??
+    (() => {
+      setTimeout(() => process.exit(RELOAD_EXIT_CODE), 300).unref();
+    });
   scheduled = false;
 }
 

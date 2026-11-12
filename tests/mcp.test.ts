@@ -15,8 +15,12 @@ import { createTestContext, expenseCategory } from "./helpers";
 describe("OpenClaw MCP", () => {
   let context: TestContext;
 
-  beforeEach(() => { context = createTestContext(); });
-  afterEach(() => { context.cleanup(); });
+  beforeEach(() => {
+    context = createTestContext();
+  });
+  afterEach(() => {
+    context.cleanup();
+  });
 
   it("人民币元只接受最多两位小数并准确换算为分", () => {
     expect(amountToMinor(12.34)).toBe(1_234);
@@ -135,7 +139,12 @@ describe("OpenClaw MCP", () => {
       const health = await client.callTool({ name: "get_ledger_health", arguments: { month: "2026-08" } });
       expect(JSON.stringify(health.content)).not.toContain("修正后的饮料");
 
-      const byName = new Map(tools.tools.map((tool) => [tool.name, tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] }]));
+      const byName = new Map(
+        tools.tools.map((tool) => [
+          tool.name,
+          tool.inputSchema as { properties?: Record<string, unknown>; required?: string[] }
+        ])
+      );
       for (const name of ["propose_add_transaction", "propose_update_transaction", "propose_delete_transaction"]) {
         expect(byName.get(name)?.properties).toHaveProperty("requestId");
         expect(byName.get(name)?.required).toContain("requestId");
@@ -158,14 +167,17 @@ describe("OpenClaw MCP", () => {
     const health = new HealthService(context.database, context.repository, budgets);
     const openclaw = new OpenClawControlService(context.database, context.repository, context.config, budgets, funds);
     openclaw.setMode("direct");
-    funds.activate({
-      accounts: [
-        { name: "微信", icon: "微", currency: "CNY", openingBalanceMinor: 100_000, aliases: ["零钱"] },
-        { name: "支付宝", icon: "支", currency: "CNY", openingBalanceMinor: 50_000, aliases: [] }
-      ],
-      defaultExpenseAccountName: "微信",
-      defaultIncomeAccountName: "微信"
-    }, "funds-mcp-activate");
+    funds.activate(
+      {
+        accounts: [
+          { name: "微信", icon: "微", currency: "CNY", openingBalanceMinor: 100_000, aliases: ["零钱"] },
+          { name: "支付宝", icon: "支", currency: "CNY", openingBalanceMinor: 50_000, aliases: [] }
+        ],
+        defaultExpenseAccountName: "微信",
+        defaultIncomeAccountName: "微信"
+      },
+      "funds-mcp-activate"
+    );
 
     const server = createLedgerMcpServer(context.repository, context.config, {
       backup: new BackupService(context.database, context.repository, context.config),
@@ -193,7 +205,8 @@ describe("OpenClaw MCP", () => {
         "direct_adjust_account_balance",
         "direct_refund_transaction",
         "direct_undo_transaction_refund"
-      ]) expect(names).toContain(name);
+      ])
+        expect(names).toContain(name);
 
       const requestId = "funds-adjust-mcp-001";
       const first = await client.callTool({
@@ -210,7 +223,12 @@ describe("OpenClaw MCP", () => {
       const replayPayload = JSON.parse(replayContent[0]!.text) as { duplicate: boolean };
       expect(firstPayload.duplicate).toBe(false);
       expect(replayPayload.duplicate).toBe(true);
-      expect(Number((context.database.prepare("SELECT COUNT(*) AS count FROM account_adjustments").get() as { count: number }).count)).toBe(1);
+      expect(
+        Number(
+          (context.database.prepare("SELECT COUNT(*) AS count FROM account_adjustments").get() as { count: number })
+            .count
+        )
+      ).toBe(1);
       expect(funds.resolveAccountId("零钱")).toBe(funds.listAccounts()[0]!.id);
 
       const category = expenseCategory(context);
@@ -247,26 +265,41 @@ describe("OpenClaw MCP", () => {
       };
       const foreignResult = await client.callTool({ name: "direct_add_transaction", arguments: foreignArgs });
       const foreignReplay = await client.callTool({ name: "direct_add_transaction", arguments: foreignArgs });
-      const foreignPayload = JSON.parse((foreignResult.content as Array<{ type: "text"; text: string }>)[0]!.text) as { result: { id: string; amountMinor: number; accountAmountMinor: number }; duplicate: boolean };
-      const foreignReplayPayload = JSON.parse((foreignReplay.content as Array<{ type: "text"; text: string }>)[0]!.text) as { duplicate: boolean };
-      expect(foreignPayload).toMatchObject({ duplicate: false, result: { amountMinor: 14_000, accountAmountMinor: 2_000 } });
+      const foreignPayload = JSON.parse((foreignResult.content as Array<{ type: "text"; text: string }>)[0]!.text) as {
+        result: { id: string; amountMinor: number; accountAmountMinor: number };
+        duplicate: boolean;
+      };
+      const foreignReplayPayload = JSON.parse(
+        (foreignReplay.content as Array<{ type: "text"; text: string }>)[0]!.text
+      ) as { duplicate: boolean };
+      expect(foreignPayload).toMatchObject({
+        duplicate: false,
+        result: { amountMinor: 14_000, accountAmountMinor: 2_000 }
+      });
       expect(foreignReplayPayload.duplicate).toBe(true);
       expect(funds.getAccount(bybit.id).balanceMinor).toBe(8_000);
-      const movement = context.database.prepare("SELECT delta_minor FROM account_movements WHERE source_type = 'transaction' AND source_id = ?")
+      const movement = context.database
+        .prepare("SELECT delta_minor FROM account_movements WHERE source_type = 'transaction' AND source_id = ?")
         .get(foreignPayload.result.id) as { delta_minor: number };
       expect(Number(movement.delta_minor)).toBe(-2_000);
 
-      const missingActual = await client.callTool({ name: "direct_add_transaction", arguments: {
-        ...foreignArgs,
-        requestId: "funds-foreign-missing-001",
-        accountAmount: undefined
-      } });
+      const missingActual = await client.callTool({
+        name: "direct_add_transaction",
+        arguments: {
+          ...foreignArgs,
+          requestId: "funds-foreign-missing-001",
+          accountAmount: undefined
+        }
+      });
       expect(missingActual.isError).toBe(true);
-      const missingProposalActual = await client.callTool({ name: "propose_add_transaction", arguments: {
-        ...foreignArgs,
-        requestId: "funds-foreign-proposal-missing-001",
-        accountAmount: undefined
-      } });
+      const missingProposalActual = await client.callTool({
+        name: "propose_add_transaction",
+        arguments: {
+          ...foreignArgs,
+          requestId: "funds-foreign-proposal-missing-001",
+          accountAmount: undefined
+        }
+      });
       expect(missingProposalActual.isError).toBe(true);
       expect(JSON.stringify(missingProposalActual.content)).toContain("不得查询或猜测汇率");
 
@@ -317,8 +350,12 @@ describe("OpenClaw MCP", () => {
         name: "direct_create_plan",
         arguments: { requestId: "plan-mcp-create-001", title: "预购尾款", amount: 88, dueDate: "2026-08-28" }
       });
-      const createdText = (created.content as Array<{ type: string; text?: string }>).find((item) => item.type === "text")?.text;
-      const createdPayload = JSON.parse(createdText ?? "{}") as { result: { id: string; updatedAt: string; amountMinor: number } };
+      const createdText = (created.content as Array<{ type: string; text?: string }>).find(
+        (item) => item.type === "text"
+      )?.text;
+      const createdPayload = JSON.parse(createdText ?? "{}") as {
+        result: { id: string; updatedAt: string; amountMinor: number };
+      };
       expect(createdPayload.result.amountMinor).toBe(8_800);
       expect(context.repository.listTransactions().total).toBe(0);
 
@@ -390,4 +427,3 @@ describe("OpenClaw MCP", () => {
     }
   });
 });
-

@@ -12,13 +12,23 @@ function sqliteLiteral(value: string): string {
 }
 
 function createPreMigrationBackupIfNeeded(database: DatabaseSync, config: AppConfig): void {
-  const applicationTables = database.prepare(`SELECT COUNT(*) AS count FROM sqlite_master
-    WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'`).get() as { count: number };
+  const applicationTables = database
+    .prepare(
+      `SELECT COUNT(*) AS count FROM sqlite_master
+    WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND name != 'schema_migrations'`
+    )
+    .get() as { count: number };
   if (Number(applicationTables.count) === 0) return;
 
-  const hasMigrationTable = database.prepare("SELECT 1 AS value FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get();
+  const hasMigrationTable = database
+    .prepare("SELECT 1 AS value FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+    .get();
   const applied = hasMigrationTable
-    ? new Set((database.prepare("SELECT version FROM schema_migrations").all() as unknown as Array<{ version: number }>).map((row) => Number(row.version)))
+    ? new Set(
+        (database.prepare("SELECT version FROM schema_migrations").all() as unknown as Array<{ version: number }>).map(
+          (row) => Number(row.version)
+        )
+      )
     : new Set<number>();
   if (!migrations.some((migration) => !applied.has(migration.version))) return;
 
@@ -52,7 +62,8 @@ function applyMigrations(database: DatabaseSync): void {
       for (const statement of migration.statements) {
         database.exec(statement);
       }
-      database.prepare("INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)")
+      database
+        .prepare("INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)")
         .run(migration.version, migration.name, new Date().toISOString());
       database.exec("COMMIT");
     } catch (error) {
@@ -63,12 +74,20 @@ function applyMigrations(database: DatabaseSync): void {
 }
 
 function seedSettings(database: DatabaseSync, timezone: string): void {
-  database.prepare(`INSERT INTO settings(key, value, updated_at)
+  database
+    .prepare(
+      `INSERT INTO settings(key, value, updated_at)
     VALUES ('timezone', ?, ?)
-    ON CONFLICT(key) DO NOTHING`).run(timezone, new Date().toISOString());
-  database.prepare(`INSERT INTO settings(key, value, updated_at)
+    ON CONFLICT(key) DO NOTHING`
+    )
+    .run(timezone, new Date().toISOString());
+  database
+    .prepare(
+      `INSERT INTO settings(key, value, updated_at)
     VALUES ('timezone.initialized', 'false', ?)
-    ON CONFLICT(key) DO NOTHING`).run(new Date().toISOString());
+    ON CONFLICT(key) DO NOTHING`
+    )
+    .run(new Date().toISOString());
 }
 
 export function createDatabase(config: AppConfig): DatabaseSync {

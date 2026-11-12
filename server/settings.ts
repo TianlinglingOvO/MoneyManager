@@ -30,14 +30,19 @@ export class SettingsService {
 
   /** The ledger clock the browser must follow, plus the user-visible settings rows. */
   overview(): { currency: "CNY"; timezone: string; today: string; rows: SettingRow[] } {
-    const rows = (this.database.prepare("SELECT key, value, updated_at FROM settings ORDER BY key").all() as unknown as SettingRow[])
-      .filter((row) => !isInternalSettingKey(row.key));
+    const rows = (
+      this.database.prepare("SELECT key, value, updated_at FROM settings ORDER BY key").all() as unknown as SettingRow[]
+    ).filter((row) => !isInternalSettingKey(row.key));
     return { currency: "CNY", timezone: this.config.timezone, today: ledgerDate(this.config.timezone), rows };
   }
 
   private upsert(key: string, value: string, now: string): void {
-    this.database.prepare(`INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
-      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`).run(key, value, now);
+    this.database
+      .prepare(
+        `INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
+      ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`
+      )
+      .run(key, value, now);
   }
 
   /** First-run timezone initialization from the browser. The running config follows immediately. */

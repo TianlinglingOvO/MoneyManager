@@ -14,7 +14,7 @@ import { routeId, sendCsv } from "./http";
 type Body = Record<string, unknown>;
 
 function bodyWithoutRequestId(request: Request): Body {
-  const body = request.body && typeof request.body === "object" ? request.body as Body : {};
+  const body = request.body && typeof request.body === "object" ? (request.body as Body) : {};
   const { requestId: _requestId, ...rest } = body;
   return rest;
 }
@@ -35,9 +35,11 @@ function normalizeLoanBody(request: Request): Body {
 
 function normalizeSubscriptionBody(request: Request): Body {
   const body = bodyWithoutRequestId(request);
-  if (body.recurringAmountMinor === undefined && body.priceMinor !== undefined) body.recurringAmountMinor = body.priceMinor;
+  if (body.recurringAmountMinor === undefined && body.priceMinor !== undefined)
+    body.recurringAmountMinor = body.priceMinor;
   if (body.customDays === undefined && body.cycleDays !== undefined) body.customDays = body.cycleDays;
-  if (body.nextBillingDate === undefined && body.nextRenewalDate !== undefined) body.nextBillingDate = body.nextRenewalDate;
+  if (body.nextBillingDate === undefined && body.nextRenewalDate !== undefined)
+    body.nextBillingDate = body.nextRenewalDate;
   if (body.website === undefined && body.url !== undefined) body.website = body.url;
   if (body.initialPayment === undefined && body.initialPriceMinor !== undefined && body.initialPriceMinor !== null) {
     body.initialPayment = {
@@ -79,7 +81,7 @@ function normalizePaymentBody(request: Request): Body {
 function writeOptions(request: Request): { idempotencyKey: string | null; actor: "user" } {
   const header = request.header("Idempotency-Key")?.trim();
   if (header) return { idempotencyKey: header, actor: "user" };
-  const body = request.body && typeof request.body === "object" ? request.body as Body : {};
+  const body = request.body && typeof request.body === "object" ? (request.body as Body) : {};
   const requestId = typeof body.requestId === "string" ? body.requestId.trim() || null : null;
   return { idempotencyKey: requestId, actor: "user" };
 }
@@ -101,7 +103,9 @@ export function attachMatterRoutes(app: Express, { services }: AppContext): void
     response.status(201).json({ data: matters.createBorrower(input, writeOptions(request)) });
   });
   app.patch("/api/v1/borrowers/:id", (request, response) => {
-    response.json({ data: matters.updateBorrower(routeId(request), bodyWithoutRequestId(request), writeOptions(request)) });
+    response.json({
+      data: matters.updateBorrower(routeId(request), bodyWithoutRequestId(request), writeOptions(request))
+    });
   });
   app.delete("/api/v1/borrowers/:id", (request, response) => {
     response.json({
@@ -145,12 +149,20 @@ export function attachMatterRoutes(app: Express, { services }: AppContext): void
   });
   app.patch("/api/v1/loans/:id/repayments/:repaymentId", (request, response) => {
     response.json({
-      data: matters.updateRepayment(routeId(request, "repaymentId"), bodyWithoutRequestId(request), writeOptions(request))
+      data: matters.updateRepayment(
+        routeId(request, "repaymentId"),
+        bodyWithoutRequestId(request),
+        writeOptions(request)
+      )
     });
   });
   app.delete("/api/v1/loans/:id/repayments/:repaymentId", (request, response) => {
     response.json({
-      data: matters.deleteRepayment(routeId(request, "repaymentId"), writeOptions(request), expectedUpdatedAt(matters, request))
+      data: matters.deleteRepayment(
+        routeId(request, "repaymentId"),
+        writeOptions(request),
+        expectedUpdatedAt(matters, request)
+      )
     });
   });
   app.post("/api/v1/loans/:id/repayments/:repaymentId/restore", (request, response) => {
@@ -197,7 +209,11 @@ export function attachMatterRoutes(app: Express, { services }: AppContext): void
   });
   app.delete("/api/v1/subscriptions/:id/payments/:paymentId", (request, response) => {
     response.json({
-      data: matters.deletePayment(routeId(request, "paymentId"), writeOptions(request), expectedUpdatedAt(matters, request))
+      data: matters.deletePayment(
+        routeId(request, "paymentId"),
+        writeOptions(request),
+        expectedUpdatedAt(matters, request)
+      )
     });
   });
   app.post("/api/v1/subscriptions/:id/payments/:paymentId/restore", (request, response) => {
@@ -221,7 +237,9 @@ export function attachMatterRoutes(app: Express, { services }: AppContext): void
     response.json({ data: matters.updatePlan(routeId(request), normalizePlanBody(request), writeOptions(request)) });
   });
   app.post("/api/v1/plans/:id/complete", (request, response) => {
-    response.json({ data: matters.completePlan(routeId(request), bodyWithoutRequestId(request), writeOptions(request)) });
+    response.json({
+      data: matters.completePlan(routeId(request), bodyWithoutRequestId(request), writeOptions(request))
+    });
   });
   app.delete("/api/v1/plans/:id", (request, response) => {
     response.json({

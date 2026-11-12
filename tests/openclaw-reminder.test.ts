@@ -15,21 +15,36 @@ const hookConfig = {
 
 function mattersWith(counts: { subscriptions: number; plans: number }, seen: string[] = []): MattersRepository {
   return {
-    subscriptionSummary: (today: string) => { seen.push(today); return { attentionCount: counts.subscriptions }; },
-    planSummary: (today: string) => { seen.push(today); return { attentionCount: counts.plans }; }
+    subscriptionSummary: (today: string) => {
+      seen.push(today);
+      return { attentionCount: counts.subscriptions };
+    },
+    planSummary: (today: string) => {
+      seen.push(today);
+      return { attentionCount: counts.plans };
+    }
   } as unknown as MattersRepository;
 }
 
 describe("SMB → OpenClaw 每日提醒", () => {
   let context: TestContext;
-  beforeEach(() => { context = createTestContext(hookConfig); });
-  afterEach(() => { context.cleanup(); });
+  beforeEach(() => {
+    context = createTestContext(hookConfig);
+  });
+  afterEach(() => {
+    context.cleanup();
+  });
 
   it("未配置时不请求，状态显示未配置", async () => {
     const local = createTestContext({ openclawHookUrl: "", openclawHookToken: "" });
     try {
       const fetcher = vi.fn();
-      const service = new OpenClawReminderService(local.database, local.config, mattersWith({ subscriptions: 2, plans: 0 }), fetcher);
+      const service = new OpenClawReminderService(
+        local.database,
+        local.config,
+        mattersWith({ subscriptions: 2, plans: 0 }),
+        fetcher
+      );
       expect(await service.tick(new Date("2026-09-24T02:00:00Z"))).toBe("skipped");
       expect(fetcher).not.toHaveBeenCalled();
       expect(service.status()).toMatchObject({ configured: false, state: "not_configured" });
@@ -41,7 +56,12 @@ describe("SMB → OpenClaw 每日提醒", () => {
   it("按账本时区判断提醒时间和日期，而不是主机时间", async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response("{}", { status: 200 }));
     const seen: string[] = [];
-    const service = new OpenClawReminderService(context.database, context.config, mattersWith({ subscriptions: 1, plans: 0 }, seen), fetcher);
+    const service = new OpenClawReminderService(
+      context.database,
+      context.config,
+      mattersWith({ subscriptions: 1, plans: 0 }, seen),
+      fetcher
+    );
     // UTC 16:30 已过 09:00，但上海是次日 00:30，还没到提醒时间。
     expect(await service.tick(new Date("2026-09-24T16:30:00Z"))).toBe("skipped");
     // 上海 08:59 仍然太早。
@@ -54,7 +74,12 @@ describe("SMB → OpenClaw 每日提醒", () => {
 
   it("没有待办时不打扰 OpenClaw", async () => {
     const fetcher = vi.fn();
-    const service = new OpenClawReminderService(context.database, context.config, mattersWith({ subscriptions: 0, plans: 0 }), fetcher);
+    const service = new OpenClawReminderService(
+      context.database,
+      context.config,
+      mattersWith({ subscriptions: 0, plans: 0 }),
+      fetcher
+    );
     expect(await service.tick(new Date("2026-09-24T02:00:00Z"))).toBe("nothing");
     expect(await service.tick(new Date("2026-09-24T05:00:00Z"))).toBe("skipped");
     expect(fetcher).not.toHaveBeenCalled();
@@ -62,8 +87,13 @@ describe("SMB → OpenClaw 每日提醒", () => {
   });
 
   it("有待办时每天只调用一次 hook，只发送数量并带幂等键", async () => {
-    const fetcher = vi.fn().mockResolvedValue(new Response("{\"ok\":true}", { status: 200 }));
-    const service = new OpenClawReminderService(context.database, context.config, mattersWith({ subscriptions: 2, plans: 1 }), fetcher);
+    const fetcher = vi.fn().mockResolvedValue(new Response('{"ok":true}', { status: 200 }));
+    const service = new OpenClawReminderService(
+      context.database,
+      context.config,
+      mattersWith({ subscriptions: 2, plans: 1 }),
+      fetcher
+    );
     expect(await service.tick(new Date("2026-09-24T02:00:00Z"))).toBe("sent");
     expect(await service.tick(new Date("2026-09-24T03:00:00Z"))).toBe("skipped");
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -89,7 +119,12 @@ describe("SMB → OpenClaw 每日提醒", () => {
 
   it("失败后在后续检查中重试，每天最多 6 次；次日使用新的幂等键", async () => {
     const fetcher = vi.fn().mockResolvedValue(new Response("busy", { status: 503 }));
-    const service = new OpenClawReminderService(context.database, context.config, mattersWith({ subscriptions: 0, plans: 1 }), fetcher);
+    const service = new OpenClawReminderService(
+      context.database,
+      context.config,
+      mattersWith({ subscriptions: 0, plans: 1 }),
+      fetcher
+    );
     for (let index = 0; index < 8; index += 1) {
       await service.tick(new Date(Date.UTC(2026, 8, 24, 2, index * 5)));
     }
@@ -104,7 +139,12 @@ describe("SMB → OpenClaw 每日提醒", () => {
 
   it("请求异常只记录失败状态，不抛出", async () => {
     const fetcher = vi.fn().mockRejectedValue(new TypeError("fetch failed"));
-    const service = new OpenClawReminderService(context.database, context.config, mattersWith({ subscriptions: 1, plans: 0 }), fetcher);
+    const service = new OpenClawReminderService(
+      context.database,
+      context.config,
+      mattersWith({ subscriptions: 1, plans: 0 }),
+      fetcher
+    );
     await expect(service.tick(new Date("2026-09-24T02:00:00Z"))).resolves.toBe("failed");
   });
 });

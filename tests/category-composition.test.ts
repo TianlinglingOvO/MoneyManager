@@ -33,11 +33,7 @@ describe("分类构成", () => {
   });
 
   it("过滤本期零金额分类，并根据本期总额重算占比", () => {
-    const result = buildCategoryComposition([
-      category(1, 1),
-      category(2, 999),
-      category(3, 0)
-    ]);
+    const result = buildCategoryComposition([category(1, 1), category(2, 999), category(3, 0)]);
 
     expect(result.map((item) => item.categoryId)).toEqual(["category-1", "category-2"]);
     expect(result[0]?.percent).toBeCloseTo(0.1, 10);

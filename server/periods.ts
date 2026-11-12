@@ -54,7 +54,11 @@ export interface PeriodDefinition {
   isCurrentPeriod: boolean;
 }
 
-export function getPeriodDefinition(grain: ReportGrain, anchorKey: string, todayKey = dateKey(new Date())): PeriodDefinition {
+export function getPeriodDefinition(
+  grain: ReportGrain,
+  anchorKey: string,
+  todayKey = dateKey(new Date())
+): PeriodDefinition {
   const anchor = parseISO(anchorKey);
   const today = parseISO(todayKey);
   let start: Date;
@@ -109,11 +113,13 @@ export function comparison(current: number, previous: number): ComparisonValue {
 
 function buildTrend(grain: ReportGrain, range: PeriodRange, transactions: Transaction[]): TrendPoint[] {
   if (grain === "day") {
-    return [{
-      key: range.start,
-      label: format(parseISO(range.start), "M月d日"),
-      amountMinor: transactions.reduce((sum, transaction) => sum + transaction.amountMinor, 0)
-    }];
+    return [
+      {
+        key: range.start,
+        label: format(parseISO(range.start), "M月d日"),
+        amountMinor: transactions.reduce((sum, transaction) => sum + transaction.amountMinor, 0)
+      }
+    ];
   }
 
   if (grain === "year") {
@@ -162,17 +168,22 @@ export function calculateFinanceReport(input: {
   todayKey?: string;
 }): FinanceReport {
   const definition = getPeriodDefinition(input.grain, input.anchor, input.todayKey);
-  const currentAll = input.transactions.filter((item) =>
-    item.localDate >= definition.current.start && item.localDate <= definition.current.end && !item.deletedAt
+  const currentAll = input.transactions.filter(
+    (item) => item.localDate >= definition.current.start && item.localDate <= definition.current.end && !item.deletedAt
   );
-  const previousAll = input.transactions.filter((item) =>
-    item.localDate >= definition.previous.start && item.localDate <= definition.previous.end && !item.deletedAt
+  const previousAll = input.transactions.filter(
+    (item) =>
+      item.localDate >= definition.previous.start && item.localDate <= definition.previous.end && !item.deletedAt
   );
   const currentSelected = currentAll.filter((item) => item.kind === input.kind);
   const previousSelected = previousAll.filter((item) => item.kind === input.kind);
 
-  const incomeMinor = currentAll.filter((item) => item.kind === "income").reduce((sum, item) => sum + item.amountMinor, 0);
-  const expenseMinor = currentAll.filter((item) => item.kind === "expense").reduce((sum, item) => sum + item.amountMinor, 0);
+  const incomeMinor = currentAll
+    .filter((item) => item.kind === "income")
+    .reduce((sum, item) => sum + item.amountMinor, 0);
+  const expenseMinor = currentAll
+    .filter((item) => item.kind === "expense")
+    .reduce((sum, item) => sum + item.amountMinor, 0);
   const selectedTotalMinor = currentSelected.reduce((sum, item) => sum + item.amountMinor, 0);
   const previousTotalMinor = previousSelected.reduce((sum, item) => sum + item.amountMinor, 0);
   const trend = buildTrend(input.grain, definition.current, currentSelected);
@@ -183,8 +194,12 @@ export function calculateFinanceReport(input: {
 
   const currentByCategory = new Map<string, number>();
   const previousByCategory = new Map<string, number>();
-  currentSelected.forEach((item) => currentByCategory.set(item.categoryId, (currentByCategory.get(item.categoryId) ?? 0) + item.amountMinor));
-  previousSelected.forEach((item) => previousByCategory.set(item.categoryId, (previousByCategory.get(item.categoryId) ?? 0) + item.amountMinor));
+  currentSelected.forEach((item) =>
+    currentByCategory.set(item.categoryId, (currentByCategory.get(item.categoryId) ?? 0) + item.amountMinor)
+  );
+  previousSelected.forEach((item) =>
+    previousByCategory.set(item.categoryId, (previousByCategory.get(item.categoryId) ?? 0) + item.amountMinor)
+  );
 
   const categories = input.categories
     .filter((category) => category.kind === input.kind)

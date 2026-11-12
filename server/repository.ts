@@ -151,19 +151,24 @@ function mapTransaction(row: TransactionRow): Transaction {
     accountAmountMinor: row.account_amount_minor === null ? null : Number(row.account_amount_minor),
     currency: "CNY",
     categoryId: row.category_id,
-    category: row.category_name ? {
-      id: row.category_id,
-      name: row.category_name,
-      icon: row.category_icon ?? "✦",
-      color: row.category_color ?? "#7A7A73"
-    } : undefined,
+    category: row.category_name
+      ? {
+          id: row.category_id,
+          name: row.category_name,
+          icon: row.category_icon ?? "✦",
+          color: row.category_color ?? "#7A7A73"
+        }
+      : undefined,
     accountId: row.account_id,
-    account: row.account_id && row.account_name ? {
-      id: row.account_id,
-      name: row.account_name,
-      icon: row.account_icon ?? "账",
-      currency: row.account_currency ?? "CNY"
-    } : null,
+    account:
+      row.account_id && row.account_name
+        ? {
+            id: row.account_id,
+            name: row.account_name,
+            icon: row.account_icon ?? "账",
+            currency: row.account_currency ?? "CNY"
+          }
+        : null,
     fundsBaseline: Boolean(row.funds_baseline),
     refundedAt: row.refunded_at,
     refundAccountId: row.refund_account_id,
@@ -228,10 +233,27 @@ export class LedgerRepository {
     }
   }
 
-  audit(actor: "user" | "openclaw" | "system", action: string, entity: string, entityId?: string | null, metadata?: Record<string, unknown>): void {
-    this.database.prepare(`INSERT INTO audit_logs(id, actor, action, entity, entity_id, metadata, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?)`)
-      .run(randomUUID(), actor, action, entity, entityId ?? null, metadata ? JSON.stringify(metadata) : null, new Date().toISOString());
+  audit(
+    actor: "user" | "openclaw" | "system",
+    action: string,
+    entity: string,
+    entityId?: string | null,
+    metadata?: Record<string, unknown>
+  ): void {
+    this.database
+      .prepare(
+        `INSERT INTO audit_logs(id, actor, action, entity, entity_id, metadata, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(
+        randomUUID(),
+        actor,
+        action,
+        entity,
+        entityId ?? null,
+        metadata ? JSON.stringify(metadata) : null,
+        new Date().toISOString()
+      );
   }
 
   listCategories(kind?: TransactionKind, includeArchived = false): Category[] {
@@ -243,14 +265,18 @@ export class LedgerRepository {
     }
     if (!includeArchived) clauses.push("is_archived = 0");
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const rows = this.database.prepare(`${categorySelect} ${where} ORDER BY kind, sort_order, name`).all(...values) as unknown as CategoryRow[];
+    const rows = this.database
+      .prepare(`${categorySelect} ${where} ORDER BY kind, sort_order, name`)
+      .all(...values) as unknown as CategoryRow[];
     return rows.map(mapCategory);
   }
 
   categoryDependencies(categoryId: string): { transactions: Transaction[]; proposals: Proposal[] } {
-    const transactionRows = this.database.prepare(`${transactionSelect} WHERE t.category_id = ? ORDER BY t.created_at`)
+    const transactionRows = this.database
+      .prepare(`${transactionSelect} WHERE t.category_id = ? ORDER BY t.created_at`)
       .all(categoryId) as unknown as TransactionRow[];
-    const proposalRows = this.database.prepare("SELECT * FROM proposals WHERE status = 'pending' ORDER BY created_at")
+    const proposalRows = this.database
+      .prepare("SELECT * FROM proposals WHERE status = 'pending' ORDER BY created_at")
       .all() as unknown as ProposalRow[];
     return {
       transactions: transactionRows.map(mapTransaction),
@@ -259,7 +285,8 @@ export class LedgerRepository {
   }
 
   getCategory(id: string): Category {
-    const row = this.database.prepare(`${categorySelect} WHERE categories.id = ?`).get(id) as unknown as CategoryRow | undefined;
+    const row = this.database.prepare(`${categorySelect} WHERE categories.id = ?`).get(id) as unknown as
+      CategoryRow | undefined;
     if (!row) throw new NotFoundError("分类不存在");
     return mapCategory(row);
   }
@@ -270,7 +297,9 @@ export class LedgerRepository {
       : "ledger_transaction_id IN (SELECT id FROM transactions WHERE category_id = ?)";
     const value = transactionId ?? categoryId;
     if (!value) return [];
-    const rows = this.database.prepare(`
+    const rows = this.database
+      .prepare(
+        `
       SELECT 'loans' AS table_name, 'loan' AS entity_type, id, updated_at FROM loans WHERE ${clause}
       UNION ALL
       SELECT 'loan_repayments' AS table_name, 'loan_repayment' AS entity_type, id, updated_at FROM loan_repayments WHERE ${clause}
@@ -278,17 +307,25 @@ export class LedgerRepository {
       SELECT 'subscription_payments' AS table_name, 'subscription_payment' AS entity_type, id, updated_at FROM subscription_payments WHERE ${clause}
       UNION ALL
       SELECT 'plans' AS table_name, 'plan' AS entity_type, id, updated_at FROM plans WHERE ${clause}
-    `).all(value, value, value, value) as unknown as Array<{
+    `
+      )
+      .all(value, value, value, value) as unknown as Array<{
       table_name: LinkedMatterRow["tableName"];
       entity_type: LinkedMatterRow["entityType"];
       id: string;
       updated_at: string;
     }>;
-    return rows.map((row) => ({ tableName: row.table_name, entityType: row.entity_type, id: row.id, updatedAt: row.updated_at }));
+    return rows.map((row) => ({
+      tableName: row.table_name,
+      entityType: row.entity_type,
+      id: row.id,
+      updatedAt: row.updated_at
+    }));
   }
 
   private pendingProposalsForDeletion(transactionIds: Set<string>, categoryId?: string): Proposal[] {
-    const rows = this.database.prepare("SELECT * FROM proposals WHERE status = 'pending' ORDER BY created_at")
+    const rows = this.database
+      .prepare("SELECT * FROM proposals WHERE status = 'pending' ORDER BY created_at")
       .all() as unknown as ProposalRow[];
     return rows.map(mapProposal).filter((proposal) => {
       if (proposal.targetTransactionId && transactionIds.has(proposal.targetTransactionId)) return true;
@@ -302,15 +339,28 @@ export class LedgerRepository {
     const transactionIds = new Set(transactions.map((item) => item.id));
     const links = this.linkedMatters(undefined, id);
     const proposals = this.pendingProposalsForDeletion(transactionIds, id);
-    const budgetRows = this.database.prepare("SELECT month, amount_minor, updated_at FROM category_monthly_budgets WHERE category_id = ? ORDER BY month")
+    const budgetRows = this.database
+      .prepare(
+        "SELECT month, amount_minor, updated_at FROM category_monthly_budgets WHERE category_id = ? ORDER BY month"
+      )
       .all(id) as unknown as Array<{ month: string; amount_minor: number; updated_at: string }>;
-    const revision = createHash("sha256").update(JSON.stringify({
-      category: [category.id, category.name, category.updatedAt],
-      transactions: transactions.map((item) => [item.id, item.updatedAt, item.deletedAt]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-      links: links.map((item) => [item.entityType, item.id, item.updatedAt]).sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
-      proposals: proposals.map((item) => [item.id, item.revision, item.updatedAt]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-      budgets: budgetRows.map((item) => [item.month, item.amount_minor, item.updated_at])
-    })).digest("hex");
+    const revision = createHash("sha256")
+      .update(
+        JSON.stringify({
+          category: [category.id, category.name, category.updatedAt],
+          transactions: transactions
+            .map((item) => [item.id, item.updatedAt, item.deletedAt])
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+          links: links
+            .map((item) => [item.entityType, item.id, item.updatedAt])
+            .sort((a, b) => String(a[1]).localeCompare(String(b[1]))),
+          proposals: proposals
+            .map((item) => [item.id, item.revision, item.updatedAt])
+            .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+          budgets: budgetRows.map((item) => [item.month, item.amount_minor, item.updated_at])
+        })
+      )
+      .digest("hex");
     return {
       categoryId: category.id,
       categoryName: category.name,
@@ -324,7 +374,9 @@ export class LedgerRepository {
 
   private invalidateOpenClawOperations(refs: Array<{ entityType: string; id: string }>): number {
     const operationIds = new Set<string>();
-    const find = this.database.prepare("SELECT operation_id FROM openclaw_operation_items WHERE entity_type = ? AND entity_id = ?");
+    const find = this.database.prepare(
+      "SELECT operation_id FROM openclaw_operation_items WHERE entity_type = ? AND entity_id = ?"
+    );
     refs.forEach((ref) => {
       const rows = find.all(ref.entityType, ref.id) as unknown as Array<{ operation_id: string }>;
       rows.forEach((row) => operationIds.add(row.operation_id));
@@ -339,7 +391,11 @@ export class LedgerRepository {
     return operationIds.size;
   }
 
-  private permanentlyDeleteBatch(transactions: Transaction[], actor: "user" | "openclaw" | "system", categoryId?: string): PermanentDeletionResult {
+  private permanentlyDeleteBatch(
+    transactions: Transaction[],
+    actor: "user" | "openclaw" | "system",
+    categoryId?: string
+  ): PermanentDeletionResult {
     const transactionIds = new Set(transactions.map((item) => item.id));
     const links = categoryId
       ? this.linkedMatters(undefined, categoryId)
@@ -348,10 +404,18 @@ export class LedgerRepository {
     const now = new Date().toISOString();
     const matterRefs: Array<{ entityType: string; id: string }> = [];
     const detachStatements = {
-      loans: this.database.prepare("UPDATE loans SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"),
-      loan_repayments: this.database.prepare("UPDATE loan_repayments SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"),
-      subscription_payments: this.database.prepare("UPDATE subscription_payments SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"),
-      plans: this.database.prepare("UPDATE plans SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?")
+      loans: this.database.prepare(
+        "UPDATE loans SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"
+      ),
+      loan_repayments: this.database.prepare(
+        "UPDATE loan_repayments SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"
+      ),
+      subscription_payments: this.database.prepare(
+        "UPDATE subscription_payments SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"
+      ),
+      plans: this.database.prepare(
+        "UPDATE plans SET ledger_link_mode = 'none', ledger_transaction_id = NULL, updated_at = ? WHERE id = ?"
+      )
     };
     links.forEach((link) => {
       detachStatements[link.tableName].run(now, link.id);
@@ -361,7 +425,10 @@ export class LedgerRepository {
       WHERE id = ? AND status = 'pending'`);
     proposals.forEach((proposal) => {
       reject.run(now, now, proposal.id);
-      this.audit(actor, "proposal.reject", "proposal", proposal.id, { action: proposal.action, trigger: "permanent_deletion" });
+      this.audit(actor, "proposal.reject", "proposal", proposal.id, {
+        action: proposal.action,
+        trigger: "permanent_deletion"
+      });
     });
     const refs = [
       ...transactions.map((item) => ({ entityType: "transaction", id: item.id })),
@@ -386,16 +453,31 @@ export class LedgerRepository {
   createCategory(rawInput: CategoryInput, actor: "user" | "openclaw" = "user"): Category {
     const input = categoryInputSchema.parse(rawInput);
     if (input.isFixed && input.kind !== "expense") throw new ConflictError("只有支出分类可以标记为固定支出");
-    const duplicate = this.database.prepare("SELECT id FROM categories WHERE kind = ? AND name = ? COLLATE NOCASE")
+    const duplicate = this.database
+      .prepare("SELECT id FROM categories WHERE kind = ? AND name = ? COLLATE NOCASE")
       .get(input.kind, input.name);
     if (duplicate) throw new ConflictError("同类型下已经有这个分类名称");
-    const maxRow = this.database.prepare("SELECT COALESCE(MAX(sort_order), -1) AS value FROM categories WHERE kind = ?")
+    const maxRow = this.database
+      .prepare("SELECT COALESCE(MAX(sort_order), -1) AS value FROM categories WHERE kind = ?")
       .get(input.kind) as { value: number };
     const now = new Date().toISOString();
     const id = randomUUID();
-    this.database.prepare(`INSERT INTO categories(id, kind, name, icon, color, sort_order, is_archived, is_fixed, created_at, updated_at)
-      VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`)
-      .run(id, input.kind, input.name, input.icon, input.color, input.sortOrder ?? Number(maxRow.value) + 1, input.isFixed ? 1 : 0, now, now);
+    this.database
+      .prepare(
+        `INSERT INTO categories(id, kind, name, icon, color, sort_order, is_archived, is_fixed, created_at, updated_at)
+      VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)`
+      )
+      .run(
+        id,
+        input.kind,
+        input.name,
+        input.icon,
+        input.color,
+        input.sortOrder ?? Number(maxRow.value) + 1,
+        input.isFixed ? 1 : 0,
+        now,
+        now
+      );
     this.audit(actor, "category.create", "category", id, { kind: input.kind, fixed: Boolean(input.isFixed) });
     return this.getCategory(id);
   }
@@ -406,12 +488,25 @@ export class LedgerRepository {
     if (patch.isFixed && current.kind !== "expense") throw new ConflictError("只有支出分类可以标记为固定支出");
     const next = { ...current, ...patch };
     if (patch.name) {
-      const duplicate = this.database.prepare("SELECT id FROM categories WHERE kind = ? AND name = ? COLLATE NOCASE AND id != ?")
+      const duplicate = this.database
+        .prepare("SELECT id FROM categories WHERE kind = ? AND name = ? COLLATE NOCASE AND id != ?")
         .get(current.kind, patch.name, id);
       if (duplicate) throw new ConflictError("同类型下已经有这个分类名称");
     }
-    this.database.prepare(`UPDATE categories SET name = ?, icon = ?, color = ?, sort_order = ?, is_archived = ?, is_fixed = ?, updated_at = ? WHERE id = ?`)
-      .run(next.name, next.icon, next.color, next.sortOrder, next.isArchived ? 1 : 0, next.isFixed ? 1 : 0, new Date().toISOString(), id);
+    this.database
+      .prepare(
+        `UPDATE categories SET name = ?, icon = ?, color = ?, sort_order = ?, is_archived = ?, is_fixed = ?, updated_at = ? WHERE id = ?`
+      )
+      .run(
+        next.name,
+        next.icon,
+        next.color,
+        next.sortOrder,
+        next.isArchived ? 1 : 0,
+        next.isFixed ? 1 : 0,
+        new Date().toISOString(),
+        id
+      );
     this.audit(actor, "category.update", "category", id, { archived: next.isArchived, fixed: Boolean(next.isFixed) });
     return this.getCategory(id);
   }
@@ -427,7 +522,9 @@ export class LedgerRepository {
     return this.savepoint(() => {
       const now = new Date().toISOString();
       // Only rows whose position changes get a new updatedAt, so unrelated version checks stay valid.
-      const update = this.database.prepare("UPDATE categories SET sort_order = ?, updated_at = ? WHERE id = ? AND kind = ? AND sort_order != ?");
+      const update = this.database.prepare(
+        "UPDATE categories SET sort_order = ?, updated_at = ? WHERE id = ? AND kind = ? AND sort_order != ?"
+      );
       input.categoryIds.forEach((id, index) => update.run(index, now, id, input.kind, index));
       this.audit(actor, "category.reorder", "category", null, { kind: input.kind, count: input.categoryIds.length });
       return this.listCategories(input.kind, true);
@@ -453,23 +550,31 @@ export class LedgerRepository {
       return { action: input.action, category: updated, migratedTransactionCount: 0 };
     }
 
-    const pendingProposals = this.database.prepare("SELECT id, action, payload, revision FROM proposals WHERE status = 'pending'")
+    const pendingProposals = this.database
+      .prepare("SELECT id, action, payload, revision FROM proposals WHERE status = 'pending'")
       .all() as unknown as Array<{ id: string; action: Proposal["action"]; payload: string; revision: number }>;
     const proposalsUsingCategory = pendingProposals.filter((proposal) => {
-      try { return (JSON.parse(proposal.payload) as { categoryId?: string }).categoryId === id; }
-      catch { return false; }
+      try {
+        return (JSON.parse(proposal.payload) as { categoryId?: string }).categoryId === id;
+      } catch {
+        return false;
+      }
     });
 
     if (input.action === "delete") {
       if (category.transactionCount > 0) throw new ConflictError("这个分类仍有账目，请先迁移或选择停用");
       if (proposalsUsingCategory.length > 0) throw new ConflictError("这个分类仍被待确认操作使用，请先处理待确认操作");
-      const budgetMonths = this.database.prepare(
-        "SELECT month FROM category_monthly_budgets WHERE category_id = ?"
-      ).all(id) as unknown as Array<{ month: string }>;
+      const budgetMonths = this.database
+        .prepare("SELECT month FROM category_monthly_budgets WHERE category_id = ?")
+        .all(id) as unknown as Array<{ month: string }>;
       this.database.prepare("DELETE FROM categories WHERE id = ?").run(id);
       budgetMonths.forEach(({ month }) => {
-        this.database.prepare(`DELETE FROM monthly_budgets WHERE month = ? AND total_minor IS NULL
-          AND NOT EXISTS (SELECT 1 FROM category_monthly_budgets WHERE month = ?)`).run(month, month);
+        this.database
+          .prepare(
+            `DELETE FROM monthly_budgets WHERE month = ? AND total_minor IS NULL
+          AND NOT EXISTS (SELECT 1 FROM category_monthly_budgets WHERE month = ?)`
+          )
+          .run(month, month);
       });
       this.audit(actor, "category.delete", "category", id, { kind: category.kind });
       return { action: "delete", migratedTransactionCount: 0 };
@@ -483,14 +588,18 @@ export class LedgerRepository {
     if (!withinTransaction) this.database.exec("BEGIN IMMEDIATE");
     try {
       const now = new Date().toISOString();
-      const migrated = this.database.prepare("UPDATE transactions SET category_id = ?, updated_at = ? WHERE category_id = ?")
+      const migrated = this.database
+        .prepare("UPDATE transactions SET category_id = ?, updated_at = ? WHERE category_id = ?")
         .run(target.id, now, category.id);
       for (const proposal of proposalsUsingCategory) {
         const payload = JSON.parse(proposal.payload) as Record<string, unknown>;
         payload.categoryId = target.id;
         const previousRevision = Number(proposal.revision);
-        this.database.prepare(`UPDATE proposals SET payload = ?, revision = revision + 1, updated_at = ?
-          WHERE id = ? AND status = 'pending' AND revision = ?`)
+        this.database
+          .prepare(
+            `UPDATE proposals SET payload = ?, revision = revision + 1, updated_at = ?
+          WHERE id = ? AND status = 'pending' AND revision = ?`
+          )
           .run(JSON.stringify(payload), now, proposal.id, previousRevision);
         this.audit(actor, "proposal.revise", "proposal", proposal.id, {
           action: proposal.action,
@@ -500,10 +609,13 @@ export class LedgerRepository {
           trigger: "category_migration"
         });
       }
-      const budgetMonths = this.database.prepare(
-        "SELECT month FROM category_monthly_budgets WHERE category_id = ? ORDER BY month"
-      ).all(category.id) as unknown as Array<{ month: string }>;
-      this.database.prepare("INSERT INTO category_monthly_budgets(month, category_id, amount_minor, created_at, updated_at) SELECT month, ?, amount_minor, created_at, ? FROM category_monthly_budgets WHERE category_id = ? ON CONFLICT(month, category_id) DO UPDATE SET amount_minor = category_monthly_budgets.amount_minor + excluded.amount_minor, updated_at = excluded.updated_at")
+      const budgetMonths = this.database
+        .prepare("SELECT month FROM category_monthly_budgets WHERE category_id = ? ORDER BY month")
+        .all(category.id) as unknown as Array<{ month: string }>;
+      this.database
+        .prepare(
+          "INSERT INTO category_monthly_budgets(month, category_id, amount_minor, created_at, updated_at) SELECT month, ?, amount_minor, created_at, ? FROM category_monthly_budgets WHERE category_id = ? ON CONFLICT(month, category_id) DO UPDATE SET amount_minor = category_monthly_budgets.amount_minor + excluded.amount_minor, updated_at = excluded.updated_at"
+        )
         .run(target.id, now, category.id);
       this.database.prepare("DELETE FROM category_monthly_budgets WHERE category_id = ?").run(category.id);
       const touchBudget = this.database.prepare("UPDATE monthly_budgets SET updated_at = ? WHERE month = ?");
@@ -515,7 +627,11 @@ export class LedgerRepository {
         proposalCount: proposalsUsingCategory.length
       });
       if (!withinTransaction) this.database.exec("COMMIT");
-      return { action: "migrate", category: this.getCategory(target.id), migratedTransactionCount: Number(migrated.changes) };
+      return {
+        action: "migrate",
+        category: this.getCategory(target.id),
+        migratedTransactionCount: Number(migrated.changes)
+      };
     } catch (error) {
       if (!withinTransaction) this.database.exec("ROLLBACK");
       throw error;
@@ -535,18 +651,23 @@ export class LedgerRepository {
     if (impact.revision !== expectedRevision) throw new ConflictError("分类或关联内容已经变化，请重新查看影响后再删除");
     if (!withinTransaction) this.database.exec("BEGIN IMMEDIATE");
     try {
-      const budgetMonths = this.database.prepare(
-        "SELECT month FROM category_monthly_budgets WHERE category_id = ?"
-      ).all(id) as unknown as Array<{ month: string }>;
+      const budgetMonths = this.database
+        .prepare("SELECT month FROM category_monthly_budgets WHERE category_id = ?")
+        .all(id) as unknown as Array<{ month: string }>;
       const currentImpact = this.categoryDeletionImpact(id);
-      if (currentImpact.revision !== expectedRevision) throw new ConflictError("分类或关联内容已经变化，请重新查看影响后再删除");
+      if (currentImpact.revision !== expectedRevision)
+        throw new ConflictError("分类或关联内容已经变化，请重新查看影响后再删除");
       const transactions = this.categoryDependencies(id).transactions;
       const result = this.permanentlyDeleteBatch(transactions, actor, id);
       this.database.prepare("DELETE FROM categories WHERE id = ?").run(id);
       const now = new Date().toISOString();
       budgetMonths.forEach(({ month }) => {
-        const removed = this.database.prepare(`DELETE FROM monthly_budgets WHERE month = ? AND total_minor IS NULL
-          AND NOT EXISTS (SELECT 1 FROM category_monthly_budgets WHERE month = ?)`).run(month, month);
+        const removed = this.database
+          .prepare(
+            `DELETE FROM monthly_budgets WHERE month = ? AND total_minor IS NULL
+          AND NOT EXISTS (SELECT 1 FROM category_monthly_budgets WHERE month = ?)`
+          )
+          .run(month, month);
         if (Number(removed.changes) === 0) {
           this.database.prepare("UPDATE monthly_budgets SET updated_at = ? WHERE month = ?").run(now, month);
         }
@@ -601,19 +722,24 @@ export class LedgerRepository {
 
   getTransaction(id: string, includeDeleted = true): Transaction {
     const deletedClause = includeDeleted ? "" : " AND t.deleted_at IS NULL";
-    const row = this.database.prepare(`${transactionSelect} WHERE t.id = ?${deletedClause}`).get(id) as unknown as TransactionRow | undefined;
+    const row = this.database.prepare(`${transactionSelect} WHERE t.id = ?${deletedClause}`).get(id) as unknown as
+      TransactionRow | undefined;
     if (!row) throw new NotFoundError("账目不存在");
     return mapTransaction(row);
   }
 
-  createTransaction(rawInput: TransactionInput, options: {
-    source?: "user" | "openclaw" | "system";
-    idempotencyKey?: string | null;
-    actor?: "user" | "openclaw" | "system";
-  } = {}): Transaction {
+  createTransaction(
+    rawInput: TransactionInput,
+    options: {
+      source?: "user" | "openclaw" | "system";
+      idempotencyKey?: string | null;
+      actor?: "user" | "openclaw" | "system";
+    } = {}
+  ): Transaction {
     const input = transactionInputSchema.parse(rawInput);
     if (options.idempotencyKey) {
-      const existing = this.database.prepare(`${transactionSelect} WHERE t.idempotency_key = ?`)
+      const existing = this.database
+        .prepare(`${transactionSelect} WHERE t.idempotency_key = ?`)
         .get(options.idempotencyKey) as unknown as TransactionRow | undefined;
       if (existing) return mapTransaction(existing);
     }
@@ -630,16 +756,33 @@ export class LedgerRepository {
         : { accountId: input.accountId ?? null, accountAmountMinor: input.accountAmountMinor ?? null };
       const id = randomUUID();
       const now = new Date().toISOString();
-      this.database.prepare(`INSERT INTO transactions(
+      this.database
+        .prepare(
+          `INSERT INTO transactions(
         id, kind, amount_minor, account_amount_minor, currency, category_id, occurred_at, local_date, note,
         source, idempotency_key, created_at, updated_at, deleted_at, account_id, refunded_at, refund_account_id
-      ) VALUES (?, ?, ?, ?, 'CNY', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL)`)
+      ) VALUES (?, ?, ?, ?, 'CNY', ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, NULL, NULL)`
+        )
         .run(
-          id, input.kind, input.amountMinor, funding.accountAmountMinor, input.categoryId, input.localDate, input.localDate,
-          input.note?.trim() || null, options.source ?? "user", options.idempotencyKey ?? null, now, now, funding.accountId
+          id,
+          input.kind,
+          input.amountMinor,
+          funding.accountAmountMinor,
+          input.categoryId,
+          input.localDate,
+          input.localDate,
+          input.note?.trim() || null,
+          options.source ?? "user",
+          options.idempotencyKey ?? null,
+          now,
+          now,
+          funding.accountId
         );
       this.funds?.reconcileTransaction(id, options.idempotencyKey);
-      this.audit(options.actor ?? "user", "transaction.create", "transaction", id, { kind: input.kind, source: options.source ?? "user" });
+      this.audit(options.actor ?? "user", "transaction.create", "transaction", id, {
+        kind: input.kind,
+        source: options.source ?? "user"
+      });
       return this.getTransaction(id);
     });
   }
@@ -677,10 +820,39 @@ export class LedgerRepository {
         : { accountId: next.accountId ?? null, accountAmountMinor: next.accountAmountMinor ?? null };
       const updatedAt = new Date().toISOString();
       const result = expectedUpdatedAt
-        ? this.database.prepare("UPDATE transactions SET kind = ?, amount_minor = ?, account_amount_minor = ?, category_id = ?, occurred_at = ?, local_date = ?, note = ?, account_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ?")
-          .run(next.kind, next.amountMinor, funding.accountAmountMinor, next.categoryId, next.localDate, next.localDate, next.note?.trim() || null, funding.accountId, updatedAt, id, expectedUpdatedAt)
-        : this.database.prepare("UPDATE transactions SET kind = ?, amount_minor = ?, account_amount_minor = ?, category_id = ?, occurred_at = ?, local_date = ?, note = ?, account_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
-          .run(next.kind, next.amountMinor, funding.accountAmountMinor, next.categoryId, next.localDate, next.localDate, next.note?.trim() || null, funding.accountId, updatedAt, id);
+        ? this.database
+            .prepare(
+              "UPDATE transactions SET kind = ?, amount_minor = ?, account_amount_minor = ?, category_id = ?, occurred_at = ?, local_date = ?, note = ?, account_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ?"
+            )
+            .run(
+              next.kind,
+              next.amountMinor,
+              funding.accountAmountMinor,
+              next.categoryId,
+              next.localDate,
+              next.localDate,
+              next.note?.trim() || null,
+              funding.accountId,
+              updatedAt,
+              id,
+              expectedUpdatedAt
+            )
+        : this.database
+            .prepare(
+              "UPDATE transactions SET kind = ?, amount_minor = ?, account_amount_minor = ?, category_id = ?, occurred_at = ?, local_date = ?, note = ?, account_id = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL"
+            )
+            .run(
+              next.kind,
+              next.amountMinor,
+              funding.accountAmountMinor,
+              next.categoryId,
+              next.localDate,
+              next.localDate,
+              next.note?.trim() || null,
+              funding.accountId,
+              updatedAt,
+              id
+            );
       if (Number(result.changes) !== 1) throw new ConflictError("这笔账已经在其他设备上更新，请刷新后重试");
       this.funds?.reconcileTransaction(id);
       this.audit(actor, "transaction.update", "transaction", id, { kind: next.kind });
@@ -688,11 +860,7 @@ export class LedgerRepository {
     });
   }
 
-  softDeleteTransaction(
-    id: string,
-    actor: "user" | "openclaw" = "user",
-    expectedUpdatedAt?: string
-  ): Transaction {
+  softDeleteTransaction(id: string, actor: "user" | "openclaw" = "user", expectedUpdatedAt?: string): Transaction {
     const current = this.getTransaction(id, false);
     if (expectedUpdatedAt && current.updatedAt !== expectedUpdatedAt) {
       throw new ConflictError("这笔账已经在其他设备上更新，请刷新后重试");
@@ -700,10 +868,14 @@ export class LedgerRepository {
     return this.savepoint(() => {
       const now = new Date().toISOString();
       const result = expectedUpdatedAt
-        ? this.database.prepare("UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ?")
-          .run(now, now, id, expectedUpdatedAt)
-        : this.database.prepare("UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
-          .run(now, now, id);
+        ? this.database
+            .prepare(
+              "UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL AND updated_at = ?"
+            )
+            .run(now, now, id, expectedUpdatedAt)
+        : this.database
+            .prepare("UPDATE transactions SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL")
+            .run(now, now, id);
       if (Number(result.changes) !== 1) throw new ConflictError("这笔账已经在其他设备上更新，请刷新后重试");
       this.funds?.reconcileTransaction(id);
       this.audit(actor, "transaction.delete", "transaction", id);
@@ -718,7 +890,9 @@ export class LedgerRepository {
     if (category.isArchived) throw new ConflictError("请先恢复这笔账使用的分类");
     return this.savepoint(() => {
       if (current.accountId) this.funds?.restoreHistoricalAccount(current.accountId);
-      this.database.prepare("UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE id = ?").run(new Date().toISOString(), id);
+      this.database
+        .prepare("UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE id = ?")
+        .run(new Date().toISOString(), id);
       this.funds?.reconcileTransaction(id);
       this.audit(actor, "transaction.restore", "transaction", id);
       return this.getTransaction(id);
@@ -738,7 +912,8 @@ export class LedgerRepository {
     if (!withinTransaction) this.database.exec("BEGIN IMMEDIATE");
     try {
       const latest = this.getTransaction(id, true);
-      if (!latest.deletedAt || latest.updatedAt !== expectedUpdatedAt) throw new ConflictError("这笔账已经变化，请重新查看后再删除");
+      if (!latest.deletedAt || latest.updatedAt !== expectedUpdatedAt)
+        throw new ConflictError("这笔账已经变化，请重新查看后再删除");
       const result = this.permanentlyDeleteBatch([latest], actor);
       this.audit(actor, "transaction.purge", "transaction", id, {
         detachedLedgerLinkCount: result.detachedLedgerLinkCount,
@@ -755,7 +930,8 @@ export class LedgerRepository {
 
   purgeExpiredTrash(now = new Date()): number {
     const cutoff = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-    const rows = this.database.prepare(`${transactionSelect} WHERE t.deleted_at IS NOT NULL AND t.deleted_at < ? ORDER BY t.deleted_at`)
+    const rows = this.database
+      .prepare(`${transactionSelect} WHERE t.deleted_at IS NOT NULL AND t.deleted_at < ? ORDER BY t.deleted_at`)
       .all(cutoff) as unknown as TransactionRow[];
     const transactions = rows.map(mapTransaction);
     if (transactions.length === 0) return 0;
@@ -781,10 +957,22 @@ export class LedgerRepository {
     if (query.deleted !== "active") this.purgeExpiredTrash();
     const clauses: string[] = [];
     const values: SqlValue[] = [];
-    if (query.kind) { clauses.push("t.kind = ?"); values.push(query.kind); }
-    if (query.categoryId) { clauses.push("t.category_id = ?"); values.push(query.categoryId); }
-    if (query.start) { clauses.push("t.local_date >= ?"); values.push(query.start); }
-    if (query.end) { clauses.push("t.local_date <= ?"); values.push(query.end); }
+    if (query.kind) {
+      clauses.push("t.kind = ?");
+      values.push(query.kind);
+    }
+    if (query.categoryId) {
+      clauses.push("t.category_id = ?");
+      values.push(query.categoryId);
+    }
+    if (query.start) {
+      clauses.push("t.local_date >= ?");
+      values.push(query.start);
+    }
+    if (query.end) {
+      clauses.push("t.local_date <= ?");
+      values.push(query.end);
+    }
     if (query.search) {
       const search = transactionSearchClause(query.search);
       clauses.push(search.sql);
@@ -793,32 +981,53 @@ export class LedgerRepository {
     if (query.deleted === "active") clauses.push("t.deleted_at IS NULL");
     if (query.deleted === "trash") clauses.push("t.deleted_at IS NOT NULL");
     const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
-    const countRow = this.database.prepare(`SELECT COUNT(*) AS count FROM transactions t
-      JOIN categories c ON c.id = t.category_id ${where}`).get(...values) as { count: number };
+    const countRow = this.database
+      .prepare(
+        `SELECT COUNT(*) AS count FROM transactions t
+      JOIN categories c ON c.id = t.category_id ${where}`
+      )
+      .get(...values) as { count: number };
     const offset = (query.page - 1) * query.pageSize;
-    const orderBy = query.sort === "recorded"
-      ? "t.created_at DESC, t.rowid DESC"
-      : query.sort === "deleted"
-        ? "t.deleted_at DESC, t.rowid DESC"
-        : "t.local_date DESC, t.created_at DESC, t.rowid DESC";
-    const rows = this.database.prepare(`${transactionSelect} ${where}
-      ORDER BY ${orderBy} LIMIT ? OFFSET ?`)
+    const orderBy =
+      query.sort === "recorded"
+        ? "t.created_at DESC, t.rowid DESC"
+        : query.sort === "deleted"
+          ? "t.deleted_at DESC, t.rowid DESC"
+          : "t.local_date DESC, t.created_at DESC, t.rowid DESC";
+    const rows = this.database
+      .prepare(
+        `${transactionSelect} ${where}
+      ORDER BY ${orderBy} LIMIT ? OFFSET ?`
+      )
       .all(...values, query.pageSize, offset) as unknown as TransactionRow[];
-    return { items: rows.map(mapTransaction), total: Number(countRow.count), page: query.page, pageSize: query.pageSize };
+    return {
+      items: rows.map(mapTransaction),
+      total: Number(countRow.count),
+      page: query.page,
+      pageSize: query.pageSize
+    };
   }
 
   getDailyTotals(rawQuery: DailyTotalsQuery): DailyTransactionTotal[] {
     const query = dailyTotalsQuerySchema.parse(rawQuery);
     const clauses = ["t.deleted_at IS NULL", "t.refunded_at IS NULL", "t.local_date BETWEEN ? AND ?"];
     const values: SqlValue[] = [query.start, query.end];
-    if (query.kind) { clauses.push("t.kind = ?"); values.push(query.kind); }
-    if (query.categoryId) { clauses.push("t.category_id = ?"); values.push(query.categoryId); }
+    if (query.kind) {
+      clauses.push("t.kind = ?");
+      values.push(query.kind);
+    }
+    if (query.categoryId) {
+      clauses.push("t.category_id = ?");
+      values.push(query.categoryId);
+    }
     if (query.search) {
       const search = transactionSearchClause(query.search);
       clauses.push(search.sql);
       values.push(...search.values);
     }
-    const rows = this.database.prepare(`SELECT
+    const rows = this.database
+      .prepare(
+        `SELECT
       t.local_date,
       SUM(CASE WHEN t.kind = 'income' THEN t.amount_minor ELSE 0 END) AS income_minor,
       SUM(CASE WHEN t.kind = 'expense' THEN t.amount_minor ELSE 0 END) AS expense_minor,
@@ -827,12 +1036,14 @@ export class LedgerRepository {
       JOIN categories c ON c.id = t.category_id
       WHERE ${clauses.join(" AND ")}
       GROUP BY t.local_date
-      ORDER BY t.local_date DESC`).all(...values) as unknown as Array<{
-        local_date: string;
-        income_minor: number;
-        expense_minor: number;
-        transaction_count: number;
-      }>;
+      ORDER BY t.local_date DESC`
+      )
+      .all(...values) as unknown as Array<{
+      local_date: string;
+      income_minor: number;
+      expense_minor: number;
+      transaction_count: number;
+    }>;
     return rows.map((row) => ({
       localDate: row.local_date,
       incomeMinor: Number(row.income_minor),
@@ -857,12 +1068,23 @@ export class LedgerRepository {
 
   getFinanceReport(grain: ReportGrain, anchor: string, kind: TransactionKind, todayKey?: string): FinanceReport {
     const range = rangeForQuery(grain, anchor, todayKey);
-    const transactions = this.listTransactions({ start: range.start, end: range.end, pageSize: 100, deleted: "active" });
+    const transactions = this.listTransactions({
+      start: range.start,
+      end: range.end,
+      pageSize: 100,
+      deleted: "active"
+    });
     const items = transactions.items.filter((item) => !item.refundedAt);
     let fetched = transactions.items.length;
     let page = 2;
     while (fetched < transactions.total) {
-      const next = this.listTransactions({ start: range.start, end: range.end, pageSize: 100, page, deleted: "active" });
+      const next = this.listTransactions({
+        start: range.start,
+        end: range.end,
+        pageSize: 100,
+        page,
+        deleted: "active"
+      });
       fetched += next.items.length;
       items.push(...next.items.filter((item) => !item.refundedAt));
       page += 1;
@@ -886,7 +1108,8 @@ export class LedgerRepository {
     const requestHash = options.requestHash?.trim() || null;
     if (Boolean(requestId) !== Boolean(requestHash)) throw new AppError("提案幂等信息不完整");
     if (requestId) {
-      const existing = this.database.prepare("SELECT * FROM proposals WHERE request_id = ?")
+      const existing = this.database
+        .prepare("SELECT * FROM proposals WHERE request_id = ?")
         .get(requestId) as unknown as ProposalRow | undefined;
       if (existing) {
         if (existing.request_hash !== requestHash) throw new ConflictError("相同 requestId 已用于不同提案");
@@ -912,13 +1135,24 @@ export class LedgerRepository {
     }
     const id = randomUUID();
     const now = new Date().toISOString();
-    this.database.prepare(`INSERT INTO proposals(
+    this.database
+      .prepare(
+        `INSERT INTO proposals(
       id, action, target_transaction_id, payload, reason, source, status, revision,
       request_id, request_hash, created_at, updated_at, resolved_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?, ?, ?, NULL)`)
+    ) VALUES (?, ?, ?, ?, ?, ?, 'pending', 1, ?, ?, ?, ?, NULL)`
+      )
       .run(
-        id, input.action, input.action === "create" ? null : input.targetTransactionId,
-        JSON.stringify(input.payload), input.reason ?? null, source, requestId, requestHash, now, now
+        id,
+        input.action,
+        input.action === "create" ? null : input.targetTransactionId,
+        JSON.stringify(input.payload),
+        input.reason ?? null,
+        source,
+        requestId,
+        requestHash,
+        now,
+        now
       );
     this.audit(source === "openclaw" ? "openclaw" : "system", "proposal.create", "proposal", id, {
       action: input.action,
@@ -928,16 +1162,13 @@ export class LedgerRepository {
   }
 
   getProposal(id: string): Proposal {
-    const row = this.database.prepare("SELECT * FROM proposals WHERE id = ?").get(id) as unknown as ProposalRow | undefined;
+    const row = this.database.prepare("SELECT * FROM proposals WHERE id = ?").get(id) as unknown as
+      ProposalRow | undefined;
     if (!row) throw new NotFoundError("待确认操作不存在");
     return mapProposal(row);
   }
 
-  reviseProposal(
-    id: string,
-    rawInput: ProposalRevisionInput,
-    actor: "user" | "openclaw" = "user"
-  ): Proposal {
+  reviseProposal(id: string, rawInput: ProposalRevisionInput, actor: "user" | "openclaw" = "user"): Proposal {
     const { expectedRevision, ...changes } = proposalRevisionInputSchema.parse(rawInput);
     this.expireProposals();
     const proposal = this.getProposal(id);
@@ -956,9 +1187,12 @@ export class LedgerRepository {
     if (changedFields.length === 0) return proposal;
 
     const now = new Date().toISOString();
-    const result = this.database.prepare(`UPDATE proposals
+    const result = this.database
+      .prepare(
+        `UPDATE proposals
       SET payload = ?, revision = revision + 1, updated_at = ?
-      WHERE id = ? AND status = 'pending' AND revision = ?`)
+      WHERE id = ? AND status = 'pending' AND revision = ?`
+      )
       .run(JSON.stringify(next), now, id, expectedRevision);
     if (Number(result.changes) !== 1) throw new ProposalRevisionConflictError();
     this.audit(actor, "proposal.revise", "proposal", id, {
@@ -972,27 +1206,40 @@ export class LedgerRepository {
 
   expireProposals(): number {
     const cutoff = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    const result = this.database.prepare(`UPDATE proposals SET status = 'expired', resolved_at = ?
-      WHERE status = 'pending' AND created_at < ?`).run(new Date().toISOString(), cutoff);
+    const result = this.database
+      .prepare(
+        `UPDATE proposals SET status = 'expired', resolved_at = ?
+      WHERE status = 'pending' AND created_at < ?`
+      )
+      .run(new Date().toISOString(), cutoff);
     return Number(result.changes);
   }
 
   listProposals(status: ProposalStatus = "pending"): Proposal[] {
     this.expireProposals();
-    const rows = this.database.prepare("SELECT * FROM proposals WHERE status = ? ORDER BY created_at DESC LIMIT 100")
+    const rows = this.database
+      .prepare("SELECT * FROM proposals WHERE status = ? ORDER BY created_at DESC LIMIT 100")
       .all(status) as unknown as ProposalRow[];
     return rows.map(mapProposal);
   }
 
-  resolveProposal(id: string, decision: "approve" | "reject", expectedRevision: number): { proposal: Proposal; transaction?: Transaction } {
+  resolveProposal(
+    id: string,
+    decision: "approve" | "reject",
+    expectedRevision: number
+  ): { proposal: Proposal; transaction?: Transaction } {
     this.expireProposals();
     const proposal = this.getProposal(id);
     if (proposal.revision !== expectedRevision) throw new ProposalRevisionConflictError();
     if (proposal.status !== "pending") throw new ConflictError("这个操作已经处理过了");
     const now = new Date().toISOString();
     if (decision === "reject") {
-      const result = this.database.prepare(`UPDATE proposals SET status = 'rejected', resolved_at = ?
-        WHERE id = ? AND status = 'pending' AND revision = ?`).run(now, id, expectedRevision);
+      const result = this.database
+        .prepare(
+          `UPDATE proposals SET status = 'rejected', resolved_at = ?
+        WHERE id = ? AND status = 'pending' AND revision = ?`
+        )
+        .run(now, id, expectedRevision);
       if (Number(result.changes) !== 1) throw new ProposalRevisionConflictError();
       this.audit("user", "proposal.reject", "proposal", id, { action: proposal.action, revision: expectedRevision });
       return { proposal: this.getProposal(id) };
@@ -1008,12 +1255,20 @@ export class LedgerRepository {
           idempotencyKey: `proposal:${proposal.id}`
         });
       } else if (proposal.action === "update") {
-        transaction = this.updateTransaction(proposal.targetTransactionId!, proposal.payload as unknown as TransactionPatch, "openclaw");
+        transaction = this.updateTransaction(
+          proposal.targetTransactionId!,
+          proposal.payload as unknown as TransactionPatch,
+          "openclaw"
+        );
       } else {
         transaction = this.softDeleteTransaction(proposal.targetTransactionId!, "openclaw");
       }
-      const result = this.database.prepare(`UPDATE proposals SET status = 'approved', resolved_at = ?
-        WHERE id = ? AND status = 'pending' AND revision = ?`).run(now, id, expectedRevision);
+      const result = this.database
+        .prepare(
+          `UPDATE proposals SET status = 'approved', resolved_at = ?
+        WHERE id = ? AND status = 'pending' AND revision = ?`
+        )
+        .run(now, id, expectedRevision);
       if (Number(result.changes) !== 1) throw new ProposalRevisionConflictError();
       this.audit("user", "proposal.approve", "proposal", id, { action: proposal.action, revision: expectedRevision });
       this.database.exec("COMMIT");
@@ -1032,7 +1287,9 @@ export class LedgerRepository {
       items.push(...this.listTransactions({ start, end, page, pageSize: 100, deleted: "active" }).items);
       page += 1;
     }
-    return items.filter((item) => !item.refundedAt).sort((a, b) => a.localDate.localeCompare(b.localDate) || a.createdAt.localeCompare(b.createdAt));
+    return items
+      .filter((item) => !item.refundedAt)
+      .sort((a, b) => a.localDate.localeCompare(b.localDate) || a.createdAt.localeCompare(b.createdAt));
   }
 
   exportData(): Record<string, unknown> {

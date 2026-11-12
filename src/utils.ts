@@ -1,11 +1,4 @@
-import {
-  endOfMonth,
-  endOfYear,
-  format,
-  startOfMonth,
-  startOfYear,
-  subDays
-} from "date-fns";
+import { endOfMonth, endOfYear, format, startOfMonth, startOfYear, subDays } from "date-fns";
 import { zhCN } from "date-fns/locale";
 import type { TransactionKind } from "@shared/types";
 
@@ -22,7 +15,9 @@ export function money(amountMinor: number): string {
 }
 
 export function plainMoney(amountMinor: number): string {
-  return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(amountMinor / 100);
+  return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(
+    amountMinor / 100
+  );
 }
 
 export function signedMoney(amountMinor: number, kind: TransactionKind): string {

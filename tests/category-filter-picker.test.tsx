@@ -9,7 +9,10 @@ import { CategoryFilterPicker } from "../src/components/CategoryFilterPicker";
 afterEach(cleanup);
 
 /** Option text without the decorative icon chip. */
-const optionLabels = (options: HTMLElement[]) => options.map((option) => [...option.querySelectorAll(".category-filter-picker__name, small")].map((part) => part.textContent).join(" "));
+const optionLabels = (options: HTMLElement[]) =>
+  options.map((option) =>
+    [...option.querySelectorAll(".category-filter-picker__name, small")].map((part) => part.textContent).join(" ")
+  );
 
 function category(overrides: Partial<Category> & Pick<Category, "id" | "name">): Category {
   return {
@@ -70,7 +73,9 @@ describe("CategoryFilterPicker", () => {
   it("支持方向键、首尾键，Escape 只关闭列表而不冒泡到外层抽屉", async () => {
     // Stands in for BottomSheet, which closes on any Escape that reaches the document.
     const outerEscape = vi.fn();
-    const onDocumentKeyDown = (event: KeyboardEvent) => { if (event.key === "Escape") outerEscape(); };
+    const onDocumentKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") outerEscape();
+    };
     document.addEventListener("keydown", onDocumentKeyDown);
     render(<CategoryFilterPicker categories={categories} value="lunch" onChange={() => undefined} />);
     const trigger = screen.getByRole("combobox", { name: "筛选分类" });
@@ -97,7 +102,12 @@ describe("CategoryFilterPicker", () => {
   });
 
   it("Tab 保留浏览器默认的前进移动并在焦点离开后关闭，Shift+Tab 回到触发器并关闭", async () => {
-    render(<><CategoryFilterPicker categories={categories} value="lunch" onChange={() => undefined} /><button type="button">下一个控件</button></>);
+    render(
+      <>
+        <CategoryFilterPicker categories={categories} value="lunch" onChange={() => undefined} />
+        <button type="button">下一个控件</button>
+      </>
+    );
     const trigger = screen.getByRole("combobox", { name: "筛选分类" });
     const nextControl = screen.getByRole("button", { name: "下一个控件" });
 
@@ -124,7 +134,12 @@ describe("CategoryFilterPicker", () => {
   });
 
   it("焦点从展开的触发器移到外部时关闭列表，在选择器内部移动则保持展开", async () => {
-    render(<><CategoryFilterPicker categories={categories} value="" onChange={() => undefined} /><button type="button">收入</button></>);
+    render(
+      <>
+        <CategoryFilterPicker categories={categories} value="" onChange={() => undefined} />
+        <button type="button">收入</button>
+      </>
+    );
     const trigger = screen.getByRole("combobox", { name: "筛选分类" });
 
     fireEvent.click(trigger);
@@ -149,7 +164,12 @@ describe("CategoryFilterPicker", () => {
 
   it("点击外部关闭列表，重复选择当前分类不会触发变更", () => {
     const onChange = vi.fn();
-    render(<><CategoryFilterPicker categories={categories} value="breakfast" onChange={onChange} /><button type="button">外部</button></>);
+    render(
+      <>
+        <CategoryFilterPicker categories={categories} value="breakfast" onChange={onChange} />
+        <button type="button">外部</button>
+      </>
+    );
     const trigger = screen.getByRole("combobox", { name: "筛选分类" });
 
     fireEvent.click(trigger);
@@ -163,7 +183,9 @@ describe("CategoryFilterPicker", () => {
   });
 
   it("抽屉内使用页面内展开的列表，不浮在内容上", () => {
-    const { container } = render(<CategoryFilterPicker categories={categories} value="" onChange={() => undefined} inline />);
+    const { container } = render(
+      <CategoryFilterPicker categories={categories} value="" onChange={() => undefined} inline />
+    );
     fireEvent.click(screen.getByRole("combobox", { name: "筛选分类" }));
 
     expect(container.firstElementChild).toHaveClass("category-filter-picker--inline");

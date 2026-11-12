@@ -68,7 +68,11 @@ export function DangerConfirmDialog({
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") requestClose();
       if (event.key !== "Tab" || !dialog.current) return;
-      const focusable = Array.from(dialog.current.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]"));
+      const focusable = Array.from(
+        dialog.current.querySelectorAll<HTMLElement>(
+          "button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]"
+        )
+      );
       if (focusable.length === 0) return;
       const first = focusable[0]!;
       const last = focusable[focusable.length - 1]!;
@@ -95,25 +99,67 @@ export function DangerConfirmDialog({
   }, []);
 
   return (
-    <div className="modal-backdrop" onMouseDown={(event) => { if (event.currentTarget === event.target) requestClose(); }}>
-      <section ref={dialog} className="small-dialog danger-confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="danger-confirm-title" aria-describedby="danger-confirm-description">
+    <div
+      className="modal-backdrop"
+      onMouseDown={(event) => {
+        if (event.currentTarget === event.target) requestClose();
+      }}
+    >
+      <section
+        ref={dialog}
+        className="small-dialog danger-confirm-dialog"
+        role="alertdialog"
+        aria-modal="true"
+        aria-labelledby="danger-confirm-title"
+        aria-describedby="danger-confirm-description"
+      >
         <header>
-          <div className="danger-confirm-dialog__heading"><span><AlertTriangle size={20} /></span><h2 id="danger-confirm-title">{title}</h2></div>
-          <button className="icon-button" type="button" onClick={() => requestClose()} disabled={isPending} aria-label="关闭"><X size={20} /></button>
+          <div className="danger-confirm-dialog__heading">
+            <span>
+              <AlertTriangle size={20} />
+            </span>
+            <h2 id="danger-confirm-title">{title}</h2>
+          </div>
+          <button
+            className="icon-button"
+            type="button"
+            onClick={() => requestClose()}
+            disabled={isPending}
+            aria-label="关闭"
+          >
+            <X size={20} />
+          </button>
         </header>
-        <p id="danger-confirm-description" className="danger-confirm-dialog__copy">{description}</p>
+        <p id="danger-confirm-description" className="danger-confirm-dialog__copy">
+          {description}
+        </p>
         {details && <div className="danger-confirm-dialog__details">{details}</div>}
         {confirmText !== undefined && (
           <label className="dialog-field">
-            <span>请输入 <strong>{confirmText}</strong> 以确认</span>
+            <span>
+              请输入 <strong>{confirmText}</strong> 以确认
+            </span>
             <input value={typed} onChange={(event) => setTyped(event.target.value)} autoComplete="off" />
           </label>
         )}
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && (
+          <p className="form-error" role="alert">
+            {error}
+          </p>
+        )}
         <div className="danger-confirm-dialog__actions confirm-action-group">
-          <button ref={cancelButton} className="secondary-button" type="button" onClick={() => requestClose()} disabled={isPending}>取消</button>
+          <button
+            ref={cancelButton}
+            className="secondary-button"
+            type="button"
+            onClick={() => requestClose()}
+            disabled={isPending}
+          >
+            取消
+          </button>
           <button className="danger-button" type="button" onClick={onConfirm} disabled={!confirmed || isPending}>
-            {isPending && <LoaderCircle className="spin" size={17} />}{confirmLabel}
+            {isPending && <LoaderCircle className="spin" size={17} />}
+            {confirmLabel}
           </button>
         </div>
       </section>

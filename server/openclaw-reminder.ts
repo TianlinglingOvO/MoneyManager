@@ -19,7 +19,9 @@ export function reminderMessage(date: string, subscriptionCount: number, planCou
   const pending = [
     subscriptionCount > 0 ? `${subscriptionCount} 项订阅续费待确认` : "",
     planCount > 0 ? `${planCount} 项计划临近或已逾期` : ""
-  ].filter(Boolean).join("、");
+  ]
+    .filter(Boolean)
+    .join("、");
   return [
     `SMB 每日待办提醒（账本日期 ${date}）：${pending}。`,
     "请只调用 money-manager 的只读工具 get_subscription_summary 和 get_plan_summary 查看详情，然后用简短中文提醒我：",
@@ -44,11 +46,17 @@ export class OpenClawReminderService {
   ) {}
 
   get configured(): boolean {
-    return Boolean(this.config.openclawHookUrl && this.config.openclawHookToken && this.config.openclawReminderChannel && this.config.openclawReminderTo);
+    return Boolean(
+      this.config.openclawHookUrl &&
+      this.config.openclawHookToken &&
+      this.config.openclawReminderChannel &&
+      this.config.openclawReminderTo
+    );
   }
 
   private read(): Map<string, string> {
-    const rows = this.database.prepare("SELECT key, value FROM settings WHERE key LIKE 'openclaw.reminder.%'")
+    const rows = this.database
+      .prepare("SELECT key, value FROM settings WHERE key LIKE 'openclaw.reminder.%'")
       .all() as unknown as Array<{ key: string; value: string }>;
     return new Map(rows.map((row) => [row.key.slice("openclaw.reminder.".length), row.value]));
   }
@@ -68,7 +76,7 @@ export class OpenClawReminderService {
       lastCheckedDate: state.get("lastCheckedDate") ?? null,
       lastSentDate: state.get("lastSentDate") ?? null,
       lastAttemptAt: state.get("lastAttemptAt") ?? null,
-      state: this.configured ? (state.get("state") as ReminderState | undefined) ?? "idle" : "not_configured"
+      state: this.configured ? ((state.get("state") as ReminderState | undefined) ?? "idle") : "not_configured"
     };
   }
 
@@ -96,7 +104,7 @@ export class OpenClawReminderService {
       const response = await this.fetcher(this.config.openclawHookUrl, {
         method: "POST",
         headers: {
-          "Authorization": `Bearer ${this.config.openclawHookToken}`,
+          Authorization: `Bearer ${this.config.openclawHookToken}`,
           "Content-Type": "application/json",
           "Idempotency-Key": `smb-reminder-${clock.date}`
         },

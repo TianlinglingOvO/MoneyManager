@@ -35,7 +35,14 @@ const category: Category = {
   updatedAt: "2026-08-01T00:00:00.000Z"
 };
 
-const incomeCategory: Category = { ...category, id: "22222222-2222-4222-8222-222222222222", kind: "income", name: "工资", icon: "钱", color: "#3E8066" };
+const incomeCategory: Category = {
+  ...category,
+  id: "22222222-2222-4222-8222-222222222222",
+  kind: "income",
+  name: "工资",
+  icon: "钱",
+  color: "#3E8066"
+};
 
 const transaction: Transaction = {
   id: "33333333-3333-4333-8333-333333333333",
@@ -75,18 +82,20 @@ const report: FinanceReport = {
   selectedComparison: { current: 2_440, previous: 0, delta: 2_440, percent: null, state: "new" },
   transactionCount: 1,
   trend: [{ key: "2026-08-07", label: "8月7日", amountMinor: 2_440 }],
-  categories: [{
-    categoryId: category.id,
-    name: category.name,
-    icon: category.icon,
-    color: category.color,
-    amountMinor: 2_440,
-    percent: 100,
-    previousAmountMinor: 0,
-    deltaMinor: 2_440,
-    changePercent: null,
-    changeState: "new"
-  }],
+  categories: [
+    {
+      categoryId: category.id,
+      name: category.name,
+      icon: category.icon,
+      color: category.color,
+      amountMinor: 2_440,
+      percent: 100,
+      previousAmountMinor: 0,
+      deltaMinor: 2_440,
+      changePercent: null,
+      changeState: "new"
+    }
+  ],
   generatedAt: "2026-08-19T00:00:00.000Z"
 };
 
@@ -113,7 +122,11 @@ describe("洞察与账单下钻", () => {
     vi.spyOn(api, "report").mockResolvedValue(report);
     vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 });
 
-    renderWithProviders(<EntryProvider><InsightsPage /></EntryProvider>);
+    renderWithProviders(
+      <EntryProvider>
+        <InsightsPage />
+      </EntryProvider>
+    );
 
     expect(await screen.findByRole("heading", { level: 1, name: "2026年8月" })).toBeInTheDocument();
     expect(screen.queryByText("INSIGHTS")).not.toBeInTheDocument();
@@ -139,7 +152,13 @@ describe("洞察与账单下钻", () => {
   it("期间、粒度和收支集中在同一吸顶栏，预算与事项合并为一张概况列表", async () => {
     vi.spyOn(api, "report").mockResolvedValue(report);
     vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 });
-    renderWithProviders(<EntryProvider><InsightsPage /><LocationProbe /></EntryProvider>, ["/?grain=month&anchor=2026-08-01&kind=expense"]);
+    renderWithProviders(
+      <EntryProvider>
+        <InsightsPage />
+        <LocationProbe />
+      </EntryProvider>,
+      ["/?grain=month&anchor=2026-08-01&kind=expense"]
+    );
 
     const bar = await screen.findByRole("region", { name: "期间与收支" });
     expect(await within(bar).findByRole("heading", { level: 1, name: "2026年8月" })).toBeInTheDocument();
@@ -168,7 +187,11 @@ describe("洞察与账单下钻", () => {
     vi.spyOn(api, "report").mockResolvedValue({ ...report, categories });
     vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 });
 
-    renderWithProviders(<EntryProvider><InsightsPage /></EntryProvider>);
+    renderWithProviders(
+      <EntryProvider>
+        <InsightsPage />
+      </EntryProvider>
+    );
     expect(await screen.findByRole("heading", { level: 1, name: "2026年8月" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "构成" }));
 
@@ -187,21 +210,30 @@ describe("洞察与账单下钻", () => {
       isCurrentPeriod: true,
       selectedTotalMinor: 3_000,
       selectedComparison: { current: 3_000, previous: 1_000, delta: 2_000, percent: 200, state: "up" },
-      categories: [{
-        ...report.categories[0]!,
-        name: "日用",
-        amountMinor: 3_000,
-        previousAmountMinor: 1_000,
-        deltaMinor: 2_000,
-        changePercent: 200,
-        changeState: "up"
-      }]
+      categories: [
+        {
+          ...report.categories[0]!,
+          name: "日用",
+          amountMinor: 3_000,
+          previousAmountMinor: 1_000,
+          deltaMinor: 2_000,
+          changePercent: 200,
+          changeState: "up"
+        }
+      ]
     });
     vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 6 });
-    renderWithProviders(<EntryProvider><InsightsPage /></EntryProvider>, ["/?grain=month&anchor=2026-09-01&kind=expense"]);
+    renderWithProviders(
+      <EntryProvider>
+        <InsightsPage />
+      </EntryProvider>,
+      ["/?grain=month&anchor=2026-09-01&kind=expense"]
+    );
     expect(await screen.findByText("较上月同期")).toBeInTheDocument();
     // The signed amount sits in its own no-wrap span so a narrow card never splits “+” from the number.
-    const windowText = screen.getByText((_content, element) => element?.tagName === "SMALL" && element.textContent === "8月1日–8月1日 · +¥20.00");
+    const windowText = screen.getByText(
+      (_content, element) => element?.tagName === "SMALL" && element.textContent === "8月1日–8月1日 · +¥20.00"
+    );
     expect(windowText.querySelector(".nowrap")).toHaveTextContent("+¥20.00");
     expect(screen.getByText("上期 ¥10.00")).toBeInTheDocument();
     expect(screen.getAllByText("+200.0%").length).toBeGreaterThan(0);
@@ -217,25 +249,43 @@ describe("洞察与账单下钻", () => {
       calls.push(filters);
       return list;
     });
-    vi.spyOn(api, "dailyTotals").mockResolvedValue([{ localDate: "2026-08-07", incomeMinor: 0, expenseMinor: 2_440, transactionCount: 1 }]);
-
-    renderWithProviders(<EntryProvider><BillsPage /><LocationProbe /></EntryProvider>, [
-      `/bills?view=ledger&period=month&anchor=2026-08-01&kind=expense&categoryId=${category.id}`
+    vi.spyOn(api, "dailyTotals").mockResolvedValue([
+      { localDate: "2026-08-07", incomeMinor: 0, expenseMinor: 2_440, transactionCount: 1 }
     ]);
+
+    renderWithProviders(
+      <EntryProvider>
+        <BillsPage />
+        <LocationProbe />
+      </EntryProvider>,
+      [`/bills?view=ledger&period=month&anchor=2026-08-01&kind=expense&categoryId=${category.id}`]
+    );
 
     expect(await screen.findByRole("heading", { level: 1, name: "账单" })).toBeInTheDocument();
     const categoryFilter = await screen.findByRole("combobox", { name: "筛选分类" });
     await waitFor(() => expect(categoryFilter).toHaveTextContent("餐饮"));
-    await waitFor(() => expect(calls.some((value) => value.kind === "expense" && value.categoryId === category.id)).toBe(true));
+    await waitFor(() =>
+      expect(calls.some((value) => value.kind === "expense" && value.categoryId === category.id)).toBe(true)
+    );
 
     fireEvent.click(categoryFilter);
     fireEvent.click(screen.getByRole("option", { name: "全部分类" }));
     expect(categoryFilter).toHaveTextContent("全部分类");
-    await waitFor(() => expect(screen.getByTestId("location-search")).toHaveTextContent(/^view=ledger&period=month&anchor=2026-08-01&kind=expense$/));
+    await waitFor(() =>
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        /^view=ledger&period=month&anchor=2026-08-01&kind=expense$/
+      )
+    );
 
     fireEvent.click(screen.getByRole("button", { name: "收入" }));
-    await waitFor(() => expect(screen.getByTestId("location-search")).toHaveTextContent("view=ledger&period=month&anchor=2026-08-01&kind=income"));
-    await waitFor(() => expect(calls.some((value) => value.kind === "income" && value.categoryId === undefined)).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByTestId("location-search")).toHaveTextContent(
+        "view=ledger&period=month&anchor=2026-08-01&kind=income"
+      )
+    );
+    await waitFor(() =>
+      expect(calls.some((value) => value.kind === "income" && value.categoryId === undefined)).toBe(true)
+    );
   }, 10_000);
 
   it("使用最近录入、月账单、年账单和回收站四个平级页签", async () => {
@@ -244,9 +294,13 @@ describe("洞察与账单下钻", () => {
     vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
     vi.spyOn(api, "dailyTotals").mockResolvedValue([]);
 
-    renderWithProviders(<EntryProvider><BillsPage /><LocationProbe /></EntryProvider>, [
-      "/bills?view=ledger&period=month&anchor=2026-08-01"
-    ]);
+    renderWithProviders(
+      <EntryProvider>
+        <BillsPage />
+        <LocationProbe />
+      </EntryProvider>,
+      ["/bills?view=ledger&period=month&anchor=2026-08-01"]
+    );
 
     expect(await screen.findByRole("tab", { name: "最近录入" })).toBeInTheDocument();
     expect(screen.getByRole("tab", { name: "月账单" })).toHaveAttribute("aria-selected", "true");
@@ -255,7 +309,9 @@ describe("洞察与账单下钻", () => {
     expect(screen.queryByText("月度流水")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "年账单" }));
-    await waitFor(() => expect(screen.getByTestId("location-search")).toHaveTextContent("view=ledger&period=year&anchor=2026-08-01"));
+    await waitFor(() =>
+      expect(screen.getByTestId("location-search")).toHaveTextContent("view=ledger&period=year&anchor=2026-08-01")
+    );
     expect(screen.getByRole("tab", { name: "年账单" })).toHaveAttribute("aria-selected", "true");
     expect(screen.getByText("2026年")).toBeInTheDocument();
 
@@ -269,9 +325,16 @@ describe("洞察与账单下钻", () => {
   });
 
   it("回收站跨日期加载并通过危险确认永久删除", async () => {
-    const deleted = { ...transaction, localDate: "2025-01-02", updatedAt: "2026-08-18T09:00:00.000Z", deletedAt: "2026-08-18T09:00:00.000Z" };
+    const deleted = {
+      ...transaction,
+      localDate: "2025-01-02",
+      updatedAt: "2026-08-18T09:00:00.000Z",
+      deletedAt: "2026-08-18T09:00:00.000Z"
+    };
     vi.spyOn(api, "categories").mockResolvedValue([category]);
-    const transactions = vi.spyOn(api, "transactions").mockResolvedValue({ items: [deleted], total: 1, page: 1, pageSize: 100 });
+    const transactions = vi
+      .spyOn(api, "transactions")
+      .mockResolvedValue({ items: [deleted], total: 1, page: 1, pageSize: 100 });
     const permanentDelete = vi.spyOn(api, "permanentlyDeleteTransaction").mockResolvedValue({
       entityType: "transaction",
       entityId: deleted.id,
@@ -281,9 +344,17 @@ describe("洞察与账单下钻", () => {
       invalidatedOperationCount: 0
     });
 
-    renderWithProviders(<EntryProvider><BillsPage /><LocationProbe /></EntryProvider>, ["/bills?view=trash&kind=expense"]);
+    renderWithProviders(
+      <EntryProvider>
+        <BillsPage />
+        <LocationProbe />
+      </EntryProvider>,
+      ["/bills?view=trash&kind=expense"]
+    );
     expect(await screen.findByRole("tab", { name: "回收站" })).toHaveAttribute("aria-selected", "true");
-    await waitFor(() => expect(transactions).toHaveBeenCalledWith(expect.objectContaining({ deleted: "trash", sort: "deleted" })));
+    await waitFor(() =>
+      expect(transactions).toHaveBeenCalledWith(expect.objectContaining({ deleted: "trash", sort: "deleted" }))
+    );
     const trashFilters = transactions.mock.calls[0]?.[0];
     expect(trashFilters).not.toHaveProperty("start");
     expect(trashFilters).not.toHaveProperty("end");

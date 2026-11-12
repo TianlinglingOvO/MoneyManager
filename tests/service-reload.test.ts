@@ -15,7 +15,8 @@ describe("检查并刷新时同步本机服务", () => {
   });
 
   it("本机服务重启后等到健康检查恢复", async () => {
-    const fetchMock = vi.fn()
+    const fetchMock = vi
+      .fn()
       .mockRejectedValueOnce(new TypeError("Failed to fetch"))
       .mockResolvedValueOnce({
         ok: true,

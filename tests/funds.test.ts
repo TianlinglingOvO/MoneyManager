@@ -41,19 +41,27 @@ describe("轻量资金账户", () => {
 
   it("迁移 9 建立资金表并保留旧账为未追踪历史", async () => {
     const expense = expenseCategory(context);
-    const old = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-22",
-      amountMinor: 1_000
-    }));
+    const old = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-22",
+        amountMinor: 1_000
+      })
+    );
     const { current, summary } = await activate();
 
     expect(summary.enabled).toBe(true);
     expect(summary.startedOn).toBe("2026-08-23");
     expect(summary.totalMinor).toBe(150_000);
     expect(context.repository.getTransaction(old.id).accountId).toBeNull();
-    expect(Number((context.database.prepare("SELECT COUNT(*) AS count FROM account_movements").get() as { count: number }).count)).toBe(0);
+    expect(
+      Number(
+        (context.database.prepare("SELECT COUNT(*) AS count FROM account_movements").get() as { count: number }).count
+      )
+    ).toBe(0);
     expect(current.services.funds.listAccounts()).toHaveLength(2);
-    expect(context.database.prepare("SELECT version FROM schema_migrations WHERE version = 9").get()).toEqual({ version: 9 });
+    expect(context.database.prepare("SELECT version FROM schema_migrations WHERE version = 9").get()).toEqual({
+      version: 9
+    });
   });
 
   it("启用后的收支使用默认或指定账户，并随删除恢复追加补偿流水", async () => {
@@ -62,21 +70,25 @@ describe("轻量资金账户", () => {
     const { current } = await activate();
     const [wechat, alipay] = current.services.funds.listAccounts();
 
-    const spent = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 12_300,
-      note: null
-    }));
+    const spent = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 12_300,
+        note: null
+      })
+    );
     expect(spent.accountId).toBe(wechat!.id);
     expect(current.services.funds.getAccount(wechat!.id).balanceMinor).toBe(87_700);
 
-    const earned = context.repository.createTransaction(transactionInput(income.id, {
-      kind: "income",
-      localDate: "2026-08-23",
-      amountMinor: 8_800,
-      accountId: alipay!.id,
-      note: null
-    }));
+    const earned = context.repository.createTransaction(
+      transactionInput(income.id, {
+        kind: "income",
+        localDate: "2026-08-23",
+        amountMinor: 8_800,
+        accountId: alipay!.id,
+        note: null
+      })
+    );
     expect(earned.accountId).toBe(alipay!.id);
     expect(current.services.funds.getAccount(alipay!.id).balanceMinor).toBe(58_800);
 
@@ -84,50 +96,62 @@ describe("轻量资金账户", () => {
     expect(current.services.funds.getAccount(wechat!.id).balanceMinor).toBe(100_000);
     context.repository.restoreTransaction(deleted.id);
     expect(current.services.funds.getAccount(wechat!.id).balanceMinor).toBe(87_700);
-    expect(current.services.funds.listMovements({ accountId: wechat!.id }).items.map((item) => item.deltaMinor))
-      .toEqual([-12_300, 12_300, -12_300]);
+    expect(
+      current.services.funds.listMovements({ accountId: wechat!.id }).items.map((item) => item.deltaMinor)
+    ).toEqual([-12_300, 12_300, -12_300]);
   });
 
   it("最近资金流水默认按发生日倒序，可显式改回从早到晚", async () => {
     const expense = expenseCategory(context);
     const { current } = await activate();
     const wechat = current.services.funds.listAccounts()[0]!;
-    context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 1_000,
-      accountId: wechat.id,
-      note: null
-    }));
-    context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-27",
-      amountMinor: 2_000,
-      accountId: wechat.id,
-      note: null
-    }));
-    context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-29",
-      amountMinor: 3_000,
-      accountId: wechat.id,
-      note: null
-    }));
+    context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 1_000,
+        accountId: wechat.id,
+        note: null
+      })
+    );
+    context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-27",
+        amountMinor: 2_000,
+        accountId: wechat.id,
+        note: null
+      })
+    );
+    context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-29",
+        amountMinor: 3_000,
+        accountId: wechat.id,
+        note: null
+      })
+    );
     const recent = current.services.funds.listMovements({ accountId: wechat.id, pageSize: 2 });
     expect(recent.items.map((item) => item.localDate)).toEqual(["2026-08-29", "2026-08-27"]);
     const oldest = current.services.funds.listMovements({ accountId: wechat.id, sort: "oldest", pageSize: 2 });
     expect(oldest.items.map((item) => item.localDate)).toEqual(["2026-08-23", "2026-08-27"]);
     const listed = await request(current.app).get("/api/v1/funds/movements?pageSize=2").expect(200);
-    expect(listed.body.data.items.map((item: { localDate: string }) => item.localDate)).toEqual(["2026-08-29", "2026-08-27"]);
+    expect(listed.body.data.items.map((item: { localDate: string }) => item.localDate)).toEqual([
+      "2026-08-29",
+      "2026-08-27"
+    ]);
   });
 
   it("全额退款排除统计并恢复原账户，且可以撤销退款", async () => {
     const expense = expenseCategory(context);
     const { current } = await activate();
     const wechat = current.services.funds.listAccounts()[0]!;
-    const transaction = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 2_400,
-      accountId: wechat.id,
-      note: null
-    }));
+    const transaction = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 2_400,
+        accountId: wechat.id,
+        note: null
+      })
+    );
 
     const refunded = current.services.funds.refundTransaction(transaction.id, {
       expectedUpdatedAt: transaction.updatedAt,
@@ -136,10 +160,12 @@ describe("轻量资金账户", () => {
     expect(refunded.refundedAt).not.toBeNull();
     expect(current.services.funds.getAccount(wechat.id).balanceMinor).toBe(100_000);
     expect(context.repository.getFinanceReport("month", "2026-08-01", "expense", "2026-08-23").expenseMinor).toBe(0);
-    expect(() => current.services.funds.refundTransaction(transaction.id, {
-      expectedUpdatedAt: refunded.updatedAt,
-      requestId: "refund-transaction-002"
-    })).toThrow("已经退款");
+    expect(() =>
+      current.services.funds.refundTransaction(transaction.id, {
+        expectedUpdatedAt: refunded.updatedAt,
+        requestId: "refund-transaction-002"
+      })
+    ).toThrow("已经退款");
 
     const restored = current.services.funds.undoTransactionRefund(transaction.id, {
       expectedUpdatedAt: refunded.updatedAt,
@@ -232,16 +258,22 @@ describe("轻量资金账户", () => {
   it("账户别名不能在有效账户间产生歧义，默认账户与非零余额阻止停用", async () => {
     const { current } = await activate();
     const [wechat, alipay] = current.services.funds.listAccounts();
-    expect(() => current.services.funds.updateAccount(alipay!.id, {
-      aliases: ["微信"],
-      expectedUpdatedAt: alipay!.updatedAt
-    })).toThrow("名称或别名");
-    expect(() => current.services.funds.archiveAccount(wechat!.id, {
-      expectedUpdatedAt: wechat!.updatedAt
-    })).toThrow("默认账户");
-    expect(() => current.services.funds.archiveAccount(alipay!.id, {
-      expectedUpdatedAt: alipay!.updatedAt
-    })).toThrow("余额归零");
+    expect(() =>
+      current.services.funds.updateAccount(alipay!.id, {
+        aliases: ["微信"],
+        expectedUpdatedAt: alipay!.updatedAt
+      })
+    ).toThrow("名称或别名");
+    expect(() =>
+      current.services.funds.archiveAccount(wechat!.id, {
+        expectedUpdatedAt: wechat!.updatedAt
+      })
+    ).toThrow("默认账户");
+    expect(() =>
+      current.services.funds.archiveAccount(alipay!.id, {
+        expectedUpdatedAt: alipay!.updatedAt
+      })
+    ).toThrow("余额归零");
   });
   it("订阅续费退款会回退付款状态和续费日期，撤销后完整恢复", async () => {
     const expense = expenseCategory(context);
@@ -340,24 +372,36 @@ describe("轻量资金账户", () => {
       currency: "USD",
       localDate: "2026-08-24",
       paymentType: "manual",
-      ledgerLink: { mode: "create", categoryId: expense.id, ledgerAmountMinor: 14_100, accountId: usdt.id, accountAmountMinor: 1_990 }
+      ledgerLink: {
+        mode: "create",
+        categoryId: expense.id,
+        ledgerAmountMinor: 14_100,
+        accountId: usdt.id,
+        accountAmountMinor: 1_990
+      }
     });
     expect(paidByUsdt.ledgerLink.accountAmountMinor).toBe(1_990);
     expect(current.services.funds.getAccount(usdt.id).balanceMinor).toBe(8_010);
-    expect(context.repository.getFinanceReport("month", "2026-08-01", "expense", "2026-08-24").expenseMinor).toBe(42_100);
+    expect(context.repository.getFinanceReport("month", "2026-08-01", "expense", "2026-08-24").expenseMinor).toBe(
+      42_100
+    );
   });
 
   it("资金体检发现不一致且导出包含完整账户、流水和转账数据", async () => {
     const expense = expenseCategory(context);
     const { current } = await activate();
     const wechat = current.services.funds.listAccounts()[0]!;
-    const transaction = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 500,
-      accountId: wechat.id,
-      note: null
-    }));
-    context.database.prepare("DELETE FROM account_movements WHERE source_type = 'transaction' AND source_id = ?").run(transaction.id);
+    const transaction = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 500,
+        accountId: wechat.id,
+        note: null
+      })
+    );
+    context.database
+      .prepare("DELETE FROM account_movements WHERE source_type = 'transaction' AND source_id = ?")
+      .run(transaction.id);
 
     const report = current.services.health.report("2026-08");
     expect(report.issues.some((issue) => issue.type === "funds_mismatch")).toBe(true);
@@ -365,22 +409,37 @@ describe("轻量资金账户", () => {
     const json = await request(current.app).get("/api/v1/export.json").expect(200);
     expect(json.body.funds.accounts).toHaveLength(2);
     expect(json.body.funds.movements).toEqual([]);
-    const movementsCsv = await request(current.app).get("/api/v1/funds/movements.csv").expect(200).expect("content-type", /text\/csv/);
-    expect(movementsCsv.text.split("\r\n")[0]).toBe('﻿"日期","账户","变化金额（元）","来源类型","来源 ID","创建时间","币种"');
-    const transfersCsv = await request(current.app).get("/api/v1/transfers.csv").expect(200).expect("content-type", /text\/csv/);
-    expect(transfersCsv.text.split("\r\n")[0])
-      .toBe('﻿"日期","转出账户","转入账户","扣款金额（元）","到账金额（元）","手续费（元）","备注","删除时间","币种"');
-    const transactionsCsv = await request(current.app).get("/api/v1/export.csv").expect(200).expect("content-type", /text\/csv/);
-    expect(transactionsCsv.text.split("\r\n")[0])
-      .toBe('﻿"日期","类型","金额（元）","分类","备注","来源","删除时间","账户币种","账本金额（CNY）","账户实际金额"');
+    const movementsCsv = await request(current.app)
+      .get("/api/v1/funds/movements.csv")
+      .expect(200)
+      .expect("content-type", /text\/csv/);
+    expect(movementsCsv.text.split("\r\n")[0]).toBe(
+      '﻿"日期","账户","变化金额（元）","来源类型","来源 ID","创建时间","币种"'
+    );
+    const transfersCsv = await request(current.app)
+      .get("/api/v1/transfers.csv")
+      .expect(200)
+      .expect("content-type", /text\/csv/);
+    expect(transfersCsv.text.split("\r\n")[0]).toBe(
+      '﻿"日期","转出账户","转入账户","扣款金额（元）","到账金额（元）","手续费（元）","备注","删除时间","币种"'
+    );
+    const transactionsCsv = await request(current.app)
+      .get("/api/v1/export.csv")
+      .expect(200)
+      .expect("content-type", /text\/csv/);
+    expect(transactionsCsv.text.split("\r\n")[0]).toBe(
+      '﻿"日期","类型","金额（元）","分类","备注","来源","删除时间","账户币种","账本金额（CNY）","账户实际金额"'
+    );
   });
   it("启用瞬间快照同日旧账为历史基线，而同日新账仍正常追踪", async () => {
     const expense = expenseCategory(context);
-    const existing = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 3_000,
-      note: null
-    }));
+    const existing = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 3_000,
+        note: null
+      })
+    );
     const { current } = await activate();
     expect(context.repository.getTransaction(existing.id)).toMatchObject({
       accountId: null,
@@ -391,15 +450,20 @@ describe("轻量资金账户", () => {
     const edited = context.repository.updateTransaction(existing.id, { note: "仅修改备注" });
     expect(edited.accountId).toBeNull();
     expect(current.services.funds.listMovements().items).toEqual([]);
-    expect(current.services.health.report("2026-08").issues
-      .filter((issue) => issue.type === "funds_missing_account")
-      .flatMap((issue) => issue.relatedTransactionIds)).not.toContain(existing.id);
+    expect(
+      current.services.health
+        .report("2026-08")
+        .issues.filter((issue) => issue.type === "funds_missing_account")
+        .flatMap((issue) => issue.relatedTransactionIds)
+    ).not.toContain(existing.id);
 
-    const created = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 1_200,
-      note: null
-    }));
+    const created = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 1_200,
+        note: null
+      })
+    );
     expect(created.fundsBaseline).toBe(false);
     expect(created.accountId).not.toBeNull();
     expect(current.services.funds.listMovements().items.map((movement) => movement.deltaMinor)).toEqual([-1_200]);
@@ -422,20 +486,26 @@ describe("轻量资金账户", () => {
       openingBalanceMinor: 10_000,
       aliases: []
     });
-    expect(() => context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 14_000,
-      accountId: usd.id,
-      note: null
-    }))).toThrow("实际账户金额");
+    expect(() =>
+      context.repository.createTransaction(
+        transactionInput(expense.id, {
+          localDate: "2026-08-23",
+          amountMinor: 14_000,
+          accountId: usd.id,
+          note: null
+        })
+      )
+    ).toThrow("实际账户金额");
 
-    let transaction = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 14_000,
-      accountId: usd.id,
-      accountAmountMinor: 2_000,
-      note: null
-    }));
+    let transaction = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 14_000,
+        accountId: usd.id,
+        accountAmountMinor: 2_000,
+        note: null
+      })
+    );
     expect(transaction).toMatchObject({
       amountMinor: 14_000,
       accountAmountMinor: 2_000,
@@ -445,8 +515,9 @@ describe("轻量资金账户", () => {
 
     transaction = context.repository.updateTransaction(transaction.id, { amountMinor: 15_000 });
     expect(current.services.funds.getAccount(usd.id).balanceMinor).toBe(8_000);
-    expect(() => context.repository.updateTransaction(transaction.id, { accountId: usdt.id }))
-      .toThrow("切换到外币账户");
+    expect(() => context.repository.updateTransaction(transaction.id, { accountId: usdt.id })).toThrow(
+      "切换到外币账户"
+    );
 
     transaction = context.repository.updateTransaction(transaction.id, {
       accountId: usdt.id,
@@ -475,68 +546,87 @@ describe("轻量资金账户", () => {
       currencyTotals: { CNY: 150_000, USD: 10_000, USDT: 8_100 }
     });
     const cny = current.services.funds.listAccounts().find((account) => account.currency === "CNY")!;
-    expect(() => current.services.funds.createTransfer({
-      fromAccountId: cny.id,
-      toAccountId: usd.id,
-      debitedMinor: 100,
-      creditedMinor: 100,
-      localDate: "2026-08-23",
-      note: null,
-      requestId: "cross-currency-transfer"
-    })).toThrow("币种必须相同");
+    expect(() =>
+      current.services.funds.createTransfer({
+        fromAccountId: cny.id,
+        toAccountId: usd.id,
+        debitedMinor: 100,
+        creditedMinor: 100,
+        localDate: "2026-08-23",
+        note: null,
+        requestId: "cross-currency-transfer"
+      })
+    ).toThrow("币种必须相同");
   });
 
   it("批量补账户先全量校验并原子提交，健康报告只返回一条聚合问题", async () => {
     const expense = expenseCategory(context);
-    const baseline = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 500,
-      note: null
-    }));
+    const baseline = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 500,
+        note: null
+      })
+    );
     const { current } = await activate();
     const account = current.services.funds.listAccounts()[0]!;
-    const first = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 1_000,
-      note: null
-    }));
-    const second = context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 2_000,
-      note: null
-    }));
-    context.database.prepare("DELETE FROM account_movements WHERE source_type = 'transaction' AND source_id IN (?, ?)")
+    const first = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 1_000,
+        note: null
+      })
+    );
+    const second = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 2_000,
+        note: null
+      })
+    );
+    context.database
+      .prepare("DELETE FROM account_movements WHERE source_type = 'transaction' AND source_id IN (?, ?)")
       .run(first.id, second.id);
-    context.database.prepare("UPDATE transactions SET account_id = NULL, updated_at = ? WHERE id = ?")
+    context.database
+      .prepare("UPDATE transactions SET account_id = NULL, updated_at = ? WHERE id = ?")
       .run("2026-08-23T05:00:00.000Z", first.id);
-    context.database.prepare("UPDATE transactions SET account_id = NULL, updated_at = ? WHERE id = ?")
+    context.database
+      .prepare("UPDATE transactions SET account_id = NULL, updated_at = ? WHERE id = ?")
       .run("2026-08-23T05:00:01.000Z", second.id);
 
-    const issue = current.services.health.report("2026-08").issues
-      .filter((item) => item.type === "funds_missing_account");
+    const issue = current.services.health
+      .report("2026-08")
+      .issues.filter((item) => item.type === "funds_missing_account");
     expect(issue).toHaveLength(1);
     expect(new Set(issue[0]!.relatedTransactionIds)).toEqual(new Set([first.id, second.id]));
 
-    await request(current.app).post("/api/v1/funds/transactions/assign-account").send({
-      accountId: account.id,
-      transactions: [
-        { id: first.id, expectedUpdatedAt: "2026-08-23T05:00:00.000Z" },
-        { id: baseline.id, expectedUpdatedAt: baseline.updatedAt }
-      ]
-    }).expect(409);
+    await request(current.app)
+      .post("/api/v1/funds/transactions/assign-account")
+      .send({
+        accountId: account.id,
+        transactions: [
+          { id: first.id, expectedUpdatedAt: "2026-08-23T05:00:00.000Z" },
+          { id: baseline.id, expectedUpdatedAt: baseline.updatedAt }
+        ]
+      })
+      .expect(409);
     expect(context.repository.getTransaction(first.id).accountId).toBeNull();
 
-    const response = await request(current.app).post("/api/v1/funds/transactions/assign-account").send({
-      accountId: account.id,
-      transactions: [
-        { id: first.id, expectedUpdatedAt: "2026-08-23T05:00:00.000Z" },
-        { id: second.id, expectedUpdatedAt: "2026-08-23T05:00:01.000Z" }
-      ]
-    }).expect(200);
+    const response = await request(current.app)
+      .post("/api/v1/funds/transactions/assign-account")
+      .send({
+        accountId: account.id,
+        transactions: [
+          { id: first.id, expectedUpdatedAt: "2026-08-23T05:00:00.000Z" },
+          { id: second.id, expectedUpdatedAt: "2026-08-23T05:00:01.000Z" }
+        ]
+      })
+      .expect(200);
     expect(response.body.data.transactions).toHaveLength(2);
     expect(current.services.funds.getAccount(account.id).balanceMinor).toBe(97_000);
-    expect(current.services.health.report("2026-08").issues
-      .filter((item) => item.type === "funds_missing_account")).toEqual([]);
+    expect(
+      current.services.health.report("2026-08").issues.filter((item) => item.type === "funds_missing_account")
+    ).toEqual([]);
   });
   it("未使用账户可直接修改初始余额和币种，并可丢弃非零初始余额后永久删除", async () => {
     const { current } = await activate();
@@ -575,12 +665,14 @@ describe("轻量资金账户", () => {
     const expense = expenseCategory(context);
     const { current } = await activate();
     let account = current.services.funds.listAccounts()[0]!;
-    context.repository.createTransaction(transactionInput(expense.id, {
-      localDate: "2026-08-23",
-      amountMinor: 1_000,
-      accountId: account.id,
-      note: null
-    }));
+    context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 1_000,
+        accountId: account.id,
+        note: null
+      })
+    );
     account = current.services.funds.getAccount(account.id);
     expect(account).toMatchObject({ balanceMinor: 99_000, isUnused: false });
 
@@ -602,13 +694,15 @@ describe("轻量资金账户", () => {
       note: "编辑账户余额",
       requestId: "balance-edit-adjustment-001"
     });
-    expect(() => current.services.funds.adjustAccount({
-      accountId: account.id,
-      targetBalanceMinor: 89_000,
-      localDate: "2026-08-23",
-      note: "不同内容",
-      requestId: "balance-edit-adjustment-001"
-    })).toThrow("requestId");
+    expect(() =>
+      current.services.funds.adjustAccount({
+        accountId: account.id,
+        targetBalanceMinor: 89_000,
+        localDate: "2026-08-23",
+        note: "不同内容",
+        requestId: "balance-edit-adjustment-001"
+      })
+    ).toThrow("requestId");
 
     const second = current.services.funds.adjustAccount({
       accountId: account.id,
@@ -631,7 +725,9 @@ describe("轻量资金账户", () => {
 
     const defaultMovements = current.services.funds.listMovements({ accountId: account.id });
     expect(defaultMovements.items.every((movement) => movement.sourceType !== "adjustment")).toBe(true);
-    expect(current.services.funds.listMovements({ accountId: account.id, sourceType: "adjustment" }).items).toHaveLength(2);
+    expect(
+      current.services.funds.listMovements({ accountId: account.id, sourceType: "adjustment" }).items
+    ).toHaveLength(2);
 
     const undone = await request(current.app)
       .post(`/api/v1/funds/adjustments/${second.id}/undo`)
@@ -652,27 +748,35 @@ describe("轻量资金账户", () => {
     });
     expect(createReplay).toMatchObject({ id: second.id, canUndo: false });
     expect(current.services.funds.getAccount(account.id).balanceMinor).toBe(90_000);
-    expect(() => current.services.funds.adjustAccount({
-      accountId: account.id,
-      targetBalanceMinor: 87_000,
-      localDate: "2026-08-23",
-      note: "不同目标",
-      requestId: "balance-edit-adjustment-002"
-    })).toThrow("requestId");
-    expect(current.services.funds.listMovements({ accountId: account.id, sourceType: "adjustment" }).items).toHaveLength(3);
-    expect(current.services.health.report("2026-08").issues
-      .filter((issue) => issue.type === "funds_orphan")).toEqual([]);
+    expect(() =>
+      current.services.funds.adjustAccount({
+        accountId: account.id,
+        targetBalanceMinor: 87_000,
+        localDate: "2026-08-23",
+        note: "不同目标",
+        requestId: "balance-edit-adjustment-002"
+      })
+    ).toThrow("requestId");
+    expect(
+      current.services.funds.listMovements({ accountId: account.id, sourceType: "adjustment" }).items
+    ).toHaveLength(3);
+    expect(current.services.health.report("2026-08").issues.filter((issue) => issue.type === "funds_orphan")).toEqual(
+      []
+    );
 
     const csv = await request(current.app).get("/api/v1/funds/movements.csv").expect(200);
     expect(csv.text).not.toContain(',"adjustment",');
     const json = await request(current.app).get("/api/v1/export.json").expect(200);
-    expect(json.body.funds.movements.some((movement: { sourceType: string }) => movement.sourceType === "adjustment")).toBe(true);
+    expect(
+      json.body.funds.movements.some((movement: { sourceType: string }) => movement.sourceType === "adjustment")
+    ).toBe(true);
     expect(json.body.funds.adjustments).toHaveLength(1);
 
     current.services.funds.undoAdjustment(replayed.id);
     expect(current.services.funds.listAdjustments({ accountId: account.id }).items).toEqual([]);
-    expect(current.services.health.report("2026-08").issues
-      .filter((issue) => issue.type === "funds_orphan")).toEqual([]);
+    expect(current.services.health.report("2026-08").issues.filter((issue) => issue.type === "funds_orphan")).toEqual(
+      []
+    );
   });
   it("账户版本在同一毫秒内仍严格递增，余额修改 requestId 只能重放相同请求", async () => {
     const { current } = await activate();
@@ -688,10 +792,13 @@ describe("轻量资金账户", () => {
       expectedUpdatedAt: created.updatedAt
     });
     expect(renamed.updatedAt > created.updatedAt).toBe(true);
-    await request(current.app).patch(`/api/v1/accounts/${created.id}`).send({
-      name: "版本测试二",
-      expectedUpdatedAt: created.updatedAt
-    }).expect(409);
+    await request(current.app)
+      .patch(`/api/v1/accounts/${created.id}`)
+      .send({
+        name: "版本测试二",
+        expectedUpdatedAt: created.updatedAt
+      })
+      .expect(409);
 
     const balanced = current.services.funds.updateAccount(created.id, {
       balanceChange: {
@@ -711,14 +818,16 @@ describe("轻量资金账户", () => {
       expectedUpdatedAt: renamed.updatedAt
     });
     expect(replay).toEqual(balanced);
-    expect(() => current.services.funds.updateAccount(created.id, {
-      balanceChange: {
-        targetBalanceMinor: 300,
-        localDate: "2026-08-23",
-        requestId: "persistent-balance-edit-001"
-      },
-      expectedUpdatedAt: balanced.updatedAt
-    })).toThrow("requestId");
+    expect(() =>
+      current.services.funds.updateAccount(created.id, {
+        balanceChange: {
+          targetBalanceMinor: 300,
+          localDate: "2026-08-23",
+          requestId: "persistent-balance-edit-001"
+        },
+        expectedUpdatedAt: balanced.updatedAt
+      })
+    ).toThrow("requestId");
     expect(current.services.funds.getAccount(created.id).balanceMinor).toBe(250);
     const lifecycle = current.services.funds.createAccount({
       name: "生命周期版本",
@@ -732,22 +841,27 @@ describe("轻量资金账户", () => {
       expectedUpdatedAt: lifecycle.updatedAt
     });
     expect(lifecycleUpdated.updatedAt > lifecycle.updatedAt).toBe(true);
-    await request(current.app).post(`/api/v1/accounts/${lifecycle.id}/archive`).send({
-      expectedUpdatedAt: lifecycle.updatedAt
-    }).expect(409);
+    await request(current.app)
+      .post(`/api/v1/accounts/${lifecycle.id}/archive`)
+      .send({
+        expectedUpdatedAt: lifecycle.updatedAt
+      })
+      .expect(409);
     const lifecycleArchived = current.services.funds.archiveAccount(lifecycle.id, {
       expectedUpdatedAt: lifecycleUpdated.updatedAt
     });
     expect(lifecycleArchived.updatedAt > lifecycleUpdated.updatedAt).toBe(true);
-    await request(current.app).post(`/api/v1/accounts/${lifecycle.id}/restore`).send({
-      expectedUpdatedAt: lifecycleUpdated.updatedAt
-    }).expect(409);
+    await request(current.app)
+      .post(`/api/v1/accounts/${lifecycle.id}/restore`)
+      .send({
+        expectedUpdatedAt: lifecycleUpdated.updatedAt
+      })
+      .expect(409);
     const lifecycleRestored = current.services.funds.restoreAccount(lifecycle.id, {
       expectedUpdatedAt: lifecycleArchived.updatedAt
     });
     expect(lifecycleRestored.updatedAt > lifecycleArchived.updatedAt).toBe(true);
   });
-
 
   it("停用账户拒绝余额修改，待处理提案中的账户引用也阻止删除", async () => {
     const { current } = await activate();
@@ -759,14 +873,16 @@ describe("轻量资金账户", () => {
       aliases: []
     });
     const stopped = current.services.funds.archiveAccount(archived.id, { expectedUpdatedAt: archived.updatedAt });
-    expect(() => current.services.funds.updateAccount(stopped.id, {
-      balanceChange: {
-        targetBalanceMinor: 100,
-        localDate: "2026-08-23",
-        requestId: "archived-balance-edit-001"
-      },
-      expectedUpdatedAt: stopped.updatedAt
-    })).toThrow("停用账户");
+    expect(() =>
+      current.services.funds.updateAccount(stopped.id, {
+        balanceChange: {
+          targetBalanceMinor: 100,
+          localDate: "2026-08-23",
+          requestId: "archived-balance-edit-001"
+        },
+        expectedUpdatedAt: stopped.updatedAt
+      })
+    ).toThrow("停用账户");
 
     const referenced = current.services.funds.createAccount({
       name: "提案引用",
@@ -780,28 +896,17 @@ describe("轻量资金账户", () => {
       id, action, target_transaction_id, payload, reason, source, status, revision,
       request_id, request_hash, created_at, updated_at, resolved_at
     ) VALUES (?, 'create', NULL, ?, NULL, 'openclaw', 'pending', 1, NULL, NULL, ?, ?, NULL)`);
-    insertProposal.run(
-      "00000000-0000-4000-8000-000000000240",
-      "{",
-      now,
-      now
-    );
+    insertProposal.run("00000000-0000-4000-8000-000000000240", "{", now, now);
     await request(current.app).get("/api/v1/accounts").expect(200);
     expect(current.services.funds.getAccount(referenced.id).isUnused).toBe(true);
     expect(() => current.services.funds.assertAccountUnused(referenced.id)).not.toThrow();
-    insertProposal.run(
-      "00000000-0000-4000-8000-000000000241",
-      JSON.stringify({ accountId: referenced.id }),
-      now,
-      now
-    );
+    insertProposal.run("00000000-0000-4000-8000-000000000241", JSON.stringify({ accountId: referenced.id }), now, now);
     expect(current.services.funds.getAccount(referenced.id).isUnused).toBe(false);
-    expect(() => current.services.funds.deleteUnusedAccount(referenced.id, {
-      expectedUpdatedAt: referenced.updatedAt
-    })).toThrow("业务引用");
+    expect(() =>
+      current.services.funds.deleteUnusedAccount(referenced.id, {
+        expectedUpdatedAt: referenced.updatedAt
+      })
+    ).toThrow("业务引用");
     expect(() => current.services.funds.assertAccountUnused(referenced.id)).toThrow("业务引用");
   });
-
-
-
 });

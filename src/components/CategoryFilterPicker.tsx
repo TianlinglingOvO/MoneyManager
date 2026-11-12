@@ -1,4 +1,12 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FocusEvent as ReactFocusEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FocusEvent as ReactFocusEvent,
+  type KeyboardEvent as ReactKeyboardEvent
+} from "react";
 import { Check, ChevronDown, LayoutGrid, Tag } from "lucide-react";
 import type { Category, TransactionKind } from "@shared/types";
 
@@ -22,12 +30,30 @@ const popoverGap = 16;
 
 function CategoryChip({ category, pending = false }: { category?: Category; pending?: boolean }) {
   if (!category) {
-    return <span className="category-filter-picker__icon category-filter-picker__icon--all" aria-hidden="true">{pending ? <Tag size={14} /> : <LayoutGrid size={14} />}</span>;
+    return (
+      <span className="category-filter-picker__icon category-filter-picker__icon--all" aria-hidden="true">
+        {pending ? <Tag size={14} /> : <LayoutGrid size={14} />}
+      </span>
+    );
   }
-  return <span className="category-filter-picker__icon" style={{ "--category-color": category.color } as CSSProperties} aria-hidden="true">{category.icon}</span>;
+  return (
+    <span
+      className="category-filter-picker__icon"
+      style={{ "--category-color": category.color } as CSSProperties}
+      aria-hidden="true"
+    >
+      {category.icon}
+    </span>
+  );
 }
 
-export function CategoryFilterPicker({ categories, value, onChange, grouped = false, inline = false }: CategoryFilterPickerProps) {
+export function CategoryFilterPicker({
+  categories,
+  value,
+  onChange,
+  grouped = false,
+  inline = false
+}: CategoryFilterPickerProps) {
   const [open, setOpen] = useState(false);
   const [placement, setPlacement] = useState<"below" | "above">("below");
   const [maxHeight, setMaxHeight] = useState(popoverMaxHeight);
@@ -39,11 +65,14 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
   const selected = categories.find((category) => category.id === value);
 
   // Archived categories stay filterable but sit after the active ones, matching the entry picker's order.
-  const ordered = [...categories.filter((category) => !category.isArchived), ...categories.filter((category) => category.isArchived)];
+  const ordered = [
+    ...categories.filter((category) => !category.isArchived),
+    ...categories.filter((category) => category.isArchived)
+  ];
   const sections = grouped
     ? (["expense", "income"] as const)
-      .map((kind) => ({ kind, items: ordered.filter((category) => category.kind === kind) }))
-      .filter((section) => section.items.length > 0)
+        .map((kind) => ({ kind, items: ordered.filter((category) => category.kind === kind) }))
+        .filter((section) => section.items.length > 0)
     : [{ kind: null, items: ordered }];
   const optionValues = ["", ...sections.flatMap((section) => section.items.map((category) => category.id))];
 
@@ -66,7 +95,12 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
     placePopover();
     setOpen(true);
     window.requestAnimationFrame(() => {
-      const index = position === "first" ? 0 : position === "last" ? optionValues.length - 1 : Math.max(0, optionValues.indexOf(value));
+      const index =
+        position === "first"
+          ? 0
+          : position === "last"
+            ? optionValues.length - 1
+            : Math.max(0, optionValues.indexOf(value));
       optionRefs.current[index]?.focus();
     });
   };
@@ -83,7 +117,9 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
   const onTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      openAndFocus(event.key === "ArrowUp" || event.key === "End" ? "last" : event.key === "Home" ? "first" : "selected");
+      openAndFocus(
+        event.key === "ArrowUp" || event.key === "End" ? "last" : event.key === "Home" ? "first" : "selected"
+      );
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -110,13 +146,14 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
     const count = optionValues.length;
-    const nextIndex = event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? count - 1
-        : event.key === "ArrowDown"
-          ? (index + 1) % count
-          : (index - 1 + count) % count;
+    const nextIndex =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? count - 1
+          : event.key === "ArrowDown"
+            ? (index + 1) % count
+            : (index - 1 + count) % count;
     optionRefs.current[nextIndex]?.focus();
   };
 
@@ -128,22 +165,26 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
   const renderOption = (category: Category | undefined, index: number) => {
     const optionValue = category?.id ?? "";
     const isSelected = optionValue === value;
-    return <button
-      ref={(node) => { optionRefs.current[index] = node; }}
-      className="category-filter-picker__option"
-      key={optionValue || "all"}
-      type="button"
-      role="option"
-      tabIndex={-1}
-      aria-selected={isSelected}
-      onClick={() => choose(optionValue)}
-      onKeyDown={(event) => onOptionKeyDown(event, index)}
-    >
-      <CategoryChip category={category} />
-      <span className="category-filter-picker__name">{category?.name ?? allCategoriesLabel}</span>
-      {category?.isArchived && <small>已停用</small>}
-      {isSelected && <Check className="category-filter-picker__check" size={15} aria-hidden="true" />}
-    </button>;
+    return (
+      <button
+        ref={(node) => {
+          optionRefs.current[index] = node;
+        }}
+        className="category-filter-picker__option"
+        key={optionValue || "all"}
+        type="button"
+        role="option"
+        tabIndex={-1}
+        aria-selected={isSelected}
+        onClick={() => choose(optionValue)}
+        onKeyDown={(event) => onOptionKeyDown(event, index)}
+      >
+        <CategoryChip category={category} />
+        <span className="category-filter-picker__name">{category?.name ?? allCategoriesLabel}</span>
+        {category?.isArchived && <small>已停用</small>}
+        {isSelected && <Check className="category-filter-picker__check" size={15} aria-hidden="true" />}
+      </button>
+    );
   };
 
   // Close once focus lands outside the picker (Tab, Shift+Tab, or a script). A null relatedTarget is
@@ -158,8 +199,14 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
 
   let optionIndex = 1;
   return (
-    <div ref={rootRef} className={`category-filter-picker ${inline ? "category-filter-picker--inline" : ""}`.trim()} onBlur={onRootBlur}>
-      <span id={labelId} className="sr-only">筛选分类</span>
+    <div
+      ref={rootRef}
+      className={`category-filter-picker ${inline ? "category-filter-picker--inline" : ""}`.trim()}
+      onBlur={onRootBlur}
+    >
+      <span id={labelId} className="sr-only">
+        筛选分类
+      </span>
       <button
         ref={triggerRef}
         className={`category-filter-picker__trigger ${open ? "is-open" : ""} ${value ? "is-filtered" : ""}`.trim()}
@@ -169,7 +216,7 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
         aria-controls={open ? listboxId : undefined}
         aria-expanded={open}
         aria-haspopup="listbox"
-        onClick={() => open ? close(false) : openAndFocus()}
+        onClick={() => (open ? close(false) : openAndFocus())}
         onKeyDown={onTriggerKeyDown}
       >
         <CategoryChip category={selected} pending={Boolean(value) && !selected} />
@@ -177,23 +224,40 @@ export function CategoryFilterPicker({ categories, value, onChange, grouped = fa
         {selected?.isArchived && <small>已停用</small>}
         <ChevronDown className="category-filter-picker__chevron" size={16} aria-hidden="true" />
       </button>
-      {open && <div
-        id={listboxId}
-        className={`category-filter-picker__options is-${placement}`}
-        role="listbox"
-        aria-labelledby={labelId}
-        // Chrome makes a scroller with no tabbable children a Tab stop of its own; the options are -1, so opt out.
-        tabIndex={-1}
-        style={inline ? undefined : { "--picker-max-height": `${maxHeight}px` } as CSSProperties}
-      >
-        {renderOption(undefined, 0)}
-        {sections.map((section) => section.kind
-          ? <div className="category-filter-picker__group" role="group" aria-labelledby={`${listboxId}-${section.kind}`} key={section.kind}>
-            <span id={`${listboxId}-${section.kind}`} className="category-filter-picker__group-label" role="presentation">{kindLabels[section.kind]}</span>
-            {section.items.map((category) => renderOption(category, optionIndex++))}
-          </div>
-          : section.items.map((category) => renderOption(category, optionIndex++)))}
-      </div>}
+      {open && (
+        <div
+          id={listboxId}
+          className={`category-filter-picker__options is-${placement}`}
+          role="listbox"
+          aria-labelledby={labelId}
+          // Chrome makes a scroller with no tabbable children a Tab stop of its own; the options are -1, so opt out.
+          tabIndex={-1}
+          style={inline ? undefined : ({ "--picker-max-height": `${maxHeight}px` } as CSSProperties)}
+        >
+          {renderOption(undefined, 0)}
+          {sections.map((section) =>
+            section.kind ? (
+              <div
+                className="category-filter-picker__group"
+                role="group"
+                aria-labelledby={`${listboxId}-${section.kind}`}
+                key={section.kind}
+              >
+                <span
+                  id={`${listboxId}-${section.kind}`}
+                  className="category-filter-picker__group-label"
+                  role="presentation"
+                >
+                  {kindLabels[section.kind]}
+                </span>
+                {section.items.map((category) => renderOption(category, optionIndex++))}
+              </div>
+            ) : (
+              section.items.map((category) => renderOption(category, optionIndex++))
+            )
+          )}
+        </div>
+      )}
     </div>
   );
 }

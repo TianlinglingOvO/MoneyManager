@@ -39,7 +39,8 @@ export interface FinanceChartsProps {
 /** Axis labels keep thousands separators; ten thousand and up switch to 万 so labels stay narrow. */
 function axisMoney(value: number): string {
   const amount = Number(value);
-  if (Math.abs(amount) >= 10_000) return `¥${(amount / 10_000).toLocaleString("zh-CN", { maximumFractionDigits: 1 })}万`;
+  if (Math.abs(amount) >= 10_000)
+    return `¥${(amount / 10_000).toLocaleString("zh-CN", { maximumFractionDigits: 1 })}万`;
   return `¥${amount.toLocaleString("zh-CN")}`;
 }
 
@@ -63,7 +64,8 @@ function FinanceCharts({
 }: FinanceChartsProps) {
   // Stable data identity keeps Recharts from re-deriving sectors when the page re-renders mid-animation.
   const chartData = useMemo(() => {
-    if (trendMode === "daily") return trend.map((point) => ({ ...point, amount: point.amountMinor / 100, previous: null as number | null }));
+    if (trendMode === "daily")
+      return trend.map((point) => ({ ...point, amount: point.amountMinor / 100, previous: null as number | null }));
     let running = 0;
     let previousRunning = 0;
     return trend.map((point, index) => {
@@ -81,7 +83,12 @@ function FinanceCharts({
   const pieMotion = useChartMotion(animationToken, motionEnabled && (variant === "pie" || variant === "both"));
 
   const trendChart = (
-    <div className="trend-chart" aria-label={cumulative ? "本期累计与上期同期累计对比图" : "收支趋势图"} data-animate={trendMotion.isAnimationActive ? "true" : "false"} data-animation-running={trendMotion.isAnimationRunning ? "true" : "false"}>
+    <div
+      className="trend-chart"
+      aria-label={cumulative ? "本期累计与上期同期累计对比图" : "收支趋势图"}
+      data-animate={trendMotion.isAnimationActive ? "true" : "false"}
+      data-animation-running={trendMotion.isAnimationRunning ? "true" : "false"}
+    >
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={chartData} margin={{ top: 12, right: 8, left: -6, bottom: 0 }}>
           <defs>
@@ -91,11 +98,31 @@ function FinanceCharts({
             </linearGradient>
           </defs>
           <CartesianGrid stroke="var(--chart-grid)" strokeDasharray="3 6" vertical={false} />
-          <XAxis dataKey="label" axisLine={false} tickLine={false} tick={{ fill: "var(--muted)", fontSize: 12 }} minTickGap={18} />
-          <YAxis axisLine={false} tickLine={false} width={58} tick={{ fill: "var(--muted)", fontSize: 12 }} tickFormatter={axisMoney} />
+          <XAxis
+            dataKey="label"
+            axisLine={false}
+            tickLine={false}
+            tick={{ fill: "var(--muted)", fontSize: 12 }}
+            minTickGap={18}
+          />
+          <YAxis
+            axisLine={false}
+            tickLine={false}
+            width={58}
+            tick={{ fill: "var(--muted)", fontSize: 12 }}
+            tickFormatter={axisMoney}
+          />
           <Tooltip
-            formatter={(value, name) => [`¥${plainMoney(Number(value) * 100)}`, name === "previous" ? "上期同期累计" : cumulative ? "本期累计" : kind === "expense" ? "支出" : "收入"]}
-            contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", background: "var(--paper)", boxShadow: "var(--shadow)" }}
+            formatter={(value, name) => [
+              `¥${plainMoney(Number(value) * 100)}`,
+              name === "previous" ? "上期同期累计" : cumulative ? "本期累计" : kind === "expense" ? "支出" : "收入"
+            ]}
+            contentStyle={{
+              borderRadius: 12,
+              border: "1px solid var(--line)",
+              background: "var(--paper)",
+              boxShadow: "var(--shadow)"
+            }}
           />
           {!cumulative && averageMinor > 0 && (
             <ReferenceLine
@@ -120,28 +147,36 @@ function FinanceCharts({
             onAnimationStart={trendMotion.onAnimationStart}
             onAnimationEnd={trendMotion.onAnimationEnd}
           />
-          {cumulative && <Line
-            key={`previous-${animationToken}`}
-            type="monotone"
-            dataKey="previous"
-            stroke="var(--muted)"
-            strokeWidth={1.8}
-            strokeDasharray="5 5"
-            dot={false}
-            activeDot={{ r: 4 }}
-            connectNulls
-            isAnimationActive={trendMotion.isAnimationActive}
-            animationBegin={0}
-            animationDuration={motionDurations.trendChart}
-            animationEasing={chartMotionEasing.trend}
-          />}
+          {cumulative && (
+            <Line
+              key={`previous-${animationToken}`}
+              type="monotone"
+              dataKey="previous"
+              stroke="var(--muted)"
+              strokeWidth={1.8}
+              strokeDasharray="5 5"
+              dot={false}
+              activeDot={{ r: 4 }}
+              connectNulls
+              isAnimationActive={trendMotion.isAnimationActive}
+              animationBegin={0}
+              animationDuration={motionDurations.trendChart}
+              animationEasing={chartMotionEasing.trend}
+            />
+          )}
         </ComposedChart>
       </ResponsiveContainer>
     </div>
   );
 
   const pieChart = (
-    <div className="pie-chart" aria-label="分类构成图" data-animate={pieMotion.isAnimationActive ? "true" : "false"} data-animation-running={pieMotion.isAnimationRunning ? "true" : "false"} data-active-category={activeCategoryId ?? ""}>
+    <div
+      className="pie-chart"
+      aria-label="分类构成图"
+      data-animate={pieMotion.isAnimationActive ? "true" : "false"}
+      data-animation-running={pieMotion.isAnimationRunning ? "true" : "false"}
+      data-active-category={activeCategoryId ?? ""}
+    >
       <ResponsiveContainer width="100%" height="100%">
         <PieChart>
           <Pie
@@ -170,23 +205,37 @@ function FinanceCharts({
             {pieData.map((item) => {
               const highlighted = activeCategoryId === item.categoryId;
               const dimmed = Boolean(activeCategoryId) && !highlighted;
-              return <Cell
-                className={`pie-sector ${highlighted ? "is-active" : ""} ${dimmed ? "is-dimmed" : ""}`.trim()}
-                key={item.categoryId}
-                fill={item.color}
-                fillOpacity={dimmed ? 0.34 : 1}
-                stroke={highlighted ? "var(--surface-card)" : "none"}
-                strokeWidth={highlighted ? 3 : 0}
-              />;
+              return (
+                <Cell
+                  className={`pie-sector ${highlighted ? "is-active" : ""} ${dimmed ? "is-dimmed" : ""}`.trim()}
+                  key={item.categoryId}
+                  fill={item.color}
+                  fillOpacity={dimmed ? 0.34 : 1}
+                  stroke={highlighted ? "var(--surface-card)" : "none"}
+                  strokeWidth={highlighted ? 3 : 0}
+                />
+              );
             })}
           </Pie>
           <Tooltip
             formatter={(value) => money(Number(value))}
-            contentStyle={{ borderRadius: 12, border: "1px solid var(--line)", color: "var(--ink)", background: "var(--paper)", boxShadow: "var(--shadow)" }}
+            contentStyle={{
+              borderRadius: 12,
+              border: "1px solid var(--line)",
+              color: "var(--ink)",
+              background: "var(--paper)",
+              boxShadow: "var(--shadow)"
+            }}
           />
         </PieChart>
       </ResponsiveContainer>
-      <div className="pie-chart__center" aria-label={`${kind === "expense" ? "本期支出" : "本期收入"}总额 ${money(selectedTotalMinor)}`}><strong>{money(selectedTotalMinor)}</strong><span>{kind === "expense" ? "本期支出" : "本期收入"}</span></div>
+      <div
+        className="pie-chart__center"
+        aria-label={`${kind === "expense" ? "本期支出" : "本期收入"}总额 ${money(selectedTotalMinor)}`}
+      >
+        <strong>{money(selectedTotalMinor)}</strong>
+        <span>{kind === "expense" ? "本期支出" : "本期收入"}</span>
+      </div>
     </div>
   );
 

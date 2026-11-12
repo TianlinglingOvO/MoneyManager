@@ -16,14 +16,36 @@ afterEach(() => {
 });
 
 beforeEach(() => {
-  vi.spyOn(api, "subscriptionSummary").mockResolvedValue({ activeCount: 0, attentionCount: 0, dueCount: 0, upcomingCount: 0, upcoming: [], currencies: [] });
-  vi.spyOn(api, "planSummary").mockResolvedValue({ openCount: 0, attentionCount: 0, dueCount: 0, overdueCount: 0, openAmountMinor: 0, upcoming: [] });
+  vi.spyOn(api, "subscriptionSummary").mockResolvedValue({
+    activeCount: 0,
+    attentionCount: 0,
+    dueCount: 0,
+    upcomingCount: 0,
+    upcoming: [],
+    currencies: []
+  });
+  vi.spyOn(api, "planSummary").mockResolvedValue({
+    openCount: 0,
+    attentionCount: 0,
+    dueCount: 0,
+    overdueCount: 0,
+    openAmountMinor: 0,
+    upcoming: []
+  });
   vi.spyOn(api, "plans").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
 });
 
 function renderPage(path = "/matters?tab=loans", notify: Notify = () => undefined) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
-  return render(<QueryClientProvider client={client}><ToastContext.Provider value={notify}><MemoryRouter initialEntries={[path]}><MattersPage /></MemoryRouter></ToastContext.Provider></QueryClientProvider>);
+  return render(
+    <QueryClientProvider client={client}>
+      <ToastContext.Provider value={notify}>
+        <MemoryRouter initialEntries={[path]}>
+          <MattersPage />
+        </MemoryRouter>
+      </ToastContext.Provider>
+    </QueryClientProvider>
+  );
 }
 
 const borrower: Borrower = {
@@ -103,8 +125,22 @@ const cnyAccount: Account = {
   updatedAt: "2026-08-01T00:00:00.000Z"
 };
 
-const usdAccount: Account = { ...cnyAccount, id: "55555555-5555-4555-8555-555555555555", name: "美元卡", icon: "卡", currency: "USD", balanceMinor: 5_000 };
-const usdtAccount: Account = { ...cnyAccount, id: "66666666-6666-4666-8666-666666666666", name: "Bybit", icon: "B", currency: "USDT", balanceMinor: 8_000 };
+const usdAccount: Account = {
+  ...cnyAccount,
+  id: "55555555-5555-4555-8555-555555555555",
+  name: "美元卡",
+  icon: "卡",
+  currency: "USD",
+  balanceMinor: 5_000
+};
+const usdtAccount: Account = {
+  ...cnyAccount,
+  id: "66666666-6666-4666-8666-666666666666",
+  name: "Bybit",
+  icon: "B",
+  currency: "USDT",
+  balanceMinor: 8_000
+};
 
 const expenseCategory: Category = {
   id: "77777777-7777-4777-8777-777777777777",
@@ -137,7 +173,13 @@ describe("财务事项页面", () => {
   it("按借款人展示余额，展开后显示用途并提供还款入口", async () => {
     vi.spyOn(api, "borrowers").mockResolvedValue({ items: [borrower], total: 1, page: 1, pageSize: 30 });
     vi.spyOn(api, "loans").mockResolvedValue({ items: [loan], total: 1, page: 1, pageSize: 30 });
-    vi.spyOn(api, "loanSummary").mockResolvedValue({ totalLentMinor: 36_500, totalRepaidMinor: 0, outstandingMinor: 36_500, borrowerCount: 1, openLoanCount: 1 });
+    vi.spyOn(api, "loanSummary").mockResolvedValue({
+      totalLentMinor: 36_500,
+      totalRepaidMinor: 0,
+      outstandingMinor: 36_500,
+      borrowerCount: 1,
+      openLoanCount: 1
+    });
 
     renderPage();
     expect(await screen.findByText("小林")).toBeInTheDocument();
@@ -149,7 +191,14 @@ describe("财务事项页面", () => {
 
   it("订阅页展示近期续费和记录续费入口", async () => {
     vi.spyOn(api, "subscriptions").mockResolvedValue({ items: [subscription], total: 1, page: 1, pageSize: 30 });
-    vi.mocked(api.subscriptionSummary).mockResolvedValue({ activeCount: 1, attentionCount: 1, dueCount: 1, upcomingCount: 1, upcoming: [subscription], currencies: [{ currency: "USD", amountMinor: 1_000 }] });
+    vi.mocked(api.subscriptionSummary).mockResolvedValue({
+      activeCount: 1,
+      attentionCount: 1,
+      dueCount: 1,
+      upcomingCount: 1,
+      upcoming: [subscription],
+      currencies: [{ currency: "USD", amountMinor: 1_000 }]
+    });
     renderPage("/matters?tab=subscriptions");
     expect(await screen.findByText("OpenAI")).toBeInTheDocument();
     expect(screen.getAllByText("$10.00").length).toBeGreaterThan(0);
@@ -160,7 +209,14 @@ describe("财务事项页面", () => {
 
   it("续费可选择外币账户并传递实际扣款金额", async () => {
     vi.spyOn(api, "subscriptions").mockResolvedValue({ items: [subscription], total: 1, page: 1, pageSize: 30 });
-    vi.mocked(api.subscriptionSummary).mockResolvedValue({ activeCount: 1, attentionCount: 1, dueCount: 1, upcomingCount: 1, upcoming: [subscription], currencies: [{ currency: "USD", amountMinor: 1_000 }] });
+    vi.mocked(api.subscriptionSummary).mockResolvedValue({
+      activeCount: 1,
+      attentionCount: 1,
+      dueCount: 1,
+      upcomingCount: 1,
+      upcoming: [subscription],
+      currencies: [{ currency: "USD", amountMinor: 1_000 }]
+    });
     vi.spyOn(api, "fundsSummary").mockResolvedValue(enabledFunds());
     vi.spyOn(api, "categories").mockResolvedValue([expenseCategory]);
     vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 50 });
@@ -182,15 +238,20 @@ describe("财务事项页面", () => {
     fireEvent.change(screen.getByLabelText("订阅支出分类"), { target: { value: expenseCategory.id } });
     fireEvent.click(screen.getByRole("button", { name: "确认已付款" }));
 
-    await waitFor(() => expect(createPayment).toHaveBeenCalledWith(subscription.id, expect.objectContaining({
-      amountMinor: 1_000,
-      currency: "USD",
-      ledgerLink: expect.objectContaining({
-        accountId: usdtAccount.id,
-        accountAmountMinor: 980,
-        ledgerAmountMinor: 7_200
-      })
-    })));
+    await waitFor(() =>
+      expect(createPayment).toHaveBeenCalledWith(
+        subscription.id,
+        expect.objectContaining({
+          amountMinor: 1_000,
+          currency: "USD",
+          ledgerLink: expect.objectContaining({
+            accountId: usdtAccount.id,
+            accountAmountMinor: 980,
+            ledgerAmountMinor: 7_200
+          })
+        })
+      )
+    );
   });
 
   it("计划页展示提醒并在有金额时进入完成记账", async () => {
@@ -210,8 +271,25 @@ describe("财务事项页面", () => {
       deletedAt: null
     };
     vi.spyOn(api, "plans").mockResolvedValue({ items: [plan], total: 1, page: 1, pageSize: 100 });
-    vi.mocked(api.planSummary).mockResolvedValue({ openCount: 1, attentionCount: 1, dueCount: 0, overdueCount: 1, openAmountMinor: 12_800, upcoming: [plan] });
-    vi.spyOn(api, "fundsSummary").mockResolvedValue({ enabled: false, startedOn: null, totalMinor: 0, currencyTotals: { CNY: 0, USD: 0, USDT: 0 }, accountCount: 0, defaultExpenseAccountId: null, defaultIncomeAccountId: null, defaultFeeCategoryId: null, accounts: [] });
+    vi.mocked(api.planSummary).mockResolvedValue({
+      openCount: 1,
+      attentionCount: 1,
+      dueCount: 0,
+      overdueCount: 1,
+      openAmountMinor: 12_800,
+      upcoming: [plan]
+    });
+    vi.spyOn(api, "fundsSummary").mockResolvedValue({
+      enabled: false,
+      startedOn: null,
+      totalMinor: 0,
+      currencyTotals: { CNY: 0, USD: 0, USDT: 0 },
+      accountCount: 0,
+      defaultExpenseAccountId: null,
+      defaultIncomeAccountId: null,
+      defaultFeeCategoryId: null,
+      accounts: []
+    });
     vi.spyOn(api, "categories").mockResolvedValue([expenseCategory]);
     renderPage("/matters?tab=plans");
     expect(await screen.findByText("预购尾款")).toBeInTheDocument();
@@ -252,8 +330,20 @@ describe("财务事项页面", () => {
       completedAt: "2026-08-21",
       attentionState: "none"
     };
-    vi.spyOn(api, "plans").mockResolvedValue({ items: [openPlan, undatedPlan, donePlan], total: 3, page: 1, pageSize: 100 });
-    vi.mocked(api.planSummary).mockResolvedValue({ openCount: 2, attentionCount: 1, dueCount: 0, overdueCount: 1, openAmountMinor: 12_800, upcoming: [openPlan] });
+    vi.spyOn(api, "plans").mockResolvedValue({
+      items: [openPlan, undatedPlan, donePlan],
+      total: 3,
+      page: 1,
+      pageSize: 100
+    });
+    vi.mocked(api.planSummary).mockResolvedValue({
+      openCount: 2,
+      attentionCount: 1,
+      dueCount: 0,
+      overdueCount: 1,
+      openAmountMinor: 12_800,
+      upcoming: [openPlan]
+    });
     const remove = vi.spyOn(api, "deletePlan").mockResolvedValue(openPlan);
     const confirm = vi.spyOn(window, "confirm");
     renderPage("/matters?tab=plans");
@@ -302,7 +392,9 @@ describe("财务事项页面", () => {
   });
 
   it("事项回收站使用独立查询，不把已删除内容混入正常列表", async () => {
-    const subscriptions = vi.spyOn(api, "subscriptions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
+    const subscriptions = vi
+      .spyOn(api, "subscriptions")
+      .mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
     renderPage("/matters?tab=subscriptions");
     fireEvent.click(await screen.findByRole("button", { name: "回收站" }));
     await waitFor(() => expect(subscriptions).toHaveBeenLastCalledWith(expect.objectContaining({ status: "trash" })));
@@ -332,9 +424,27 @@ describe("财务事项页面", () => {
   });
 
   it("取消订阅立即生效并可撤销，已取消的订阅收在单独分组里可以重新启用", async () => {
-    const cancelled: Subscription = { ...subscription, id: "88888888-8888-4888-8888-888888888888", name: "旧网盘", status: "cancelled", renewalState: "cancelled" };
-    vi.spyOn(api, "subscriptions").mockResolvedValue({ items: [subscription, cancelled], total: 2, page: 1, pageSize: 100 });
-    const update = vi.spyOn(api, "updateSubscription").mockImplementation(async (id, input) => ({ ...subscription, id, status: (input as { status: Subscription["status"] }).status, updatedAt: "2026-08-02T00:00:00.000Z" }));
+    const cancelled: Subscription = {
+      ...subscription,
+      id: "88888888-8888-4888-8888-888888888888",
+      name: "旧网盘",
+      status: "cancelled",
+      renewalState: "cancelled"
+    };
+    vi.spyOn(api, "subscriptions").mockResolvedValue({
+      items: [subscription, cancelled],
+      total: 2,
+      page: 1,
+      pageSize: 100
+    });
+    const update = vi
+      .spyOn(api, "updateSubscription")
+      .mockImplementation(async (id, input) => ({
+        ...subscription,
+        id,
+        status: (input as { status: Subscription["status"] }).status,
+        updatedAt: "2026-08-02T00:00:00.000Z"
+      }));
     const notify = vi.fn<Notify>();
     renderPage("/matters?tab=subscriptions", notify);
 
@@ -343,20 +453,39 @@ describe("财务事项页面", () => {
     fireEvent.click(screen.getByRole("button", { name: /已取消/ }));
     const cancelledCard = (await screen.findByText("旧网盘")).closest("article")!;
     fireEvent.click(within(cancelledCard).getByRole("button", { name: /重新启用/ }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith(cancelled.id, expect.objectContaining({ status: "active" })));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(cancelled.id, expect.objectContaining({ status: "active" }))
+    );
 
     const activeCard = screen.getByText("OpenAI").closest("article")!;
     fireEvent.click(within(activeCard).getByRole("button", { name: "取消订阅" }));
-    await waitFor(() => expect(update).toHaveBeenCalledWith(subscription.id, expect.objectContaining({ status: "cancelled" })));
-    await waitFor(() => expect(notify).toHaveBeenCalledWith("已取消“OpenAI”", expect.objectContaining({ action: expect.objectContaining({ label: "撤销" }) })));
+    await waitFor(() =>
+      expect(update).toHaveBeenCalledWith(subscription.id, expect.objectContaining({ status: "cancelled" }))
+    );
+    await waitFor(() =>
+      expect(notify).toHaveBeenCalledWith(
+        "已取消“OpenAI”",
+        expect.objectContaining({ action: expect.objectContaining({ label: "撤销" }) })
+      )
+    );
     const undo = notify.mock.calls.find(([text]) => text === "已取消“OpenAI”")?.[1]?.action;
     undo?.run();
-    await waitFor(() => expect(update).toHaveBeenLastCalledWith(subscription.id, expect.objectContaining({ status: "active", expectedUpdatedAt: "2026-08-02T00:00:00.000Z" })));
+    await waitFor(() =>
+      expect(update).toHaveBeenLastCalledWith(
+        subscription.id,
+        expect.objectContaining({ status: "active", expectedUpdatedAt: "2026-08-02T00:00:00.000Z" })
+      )
+    );
   });
 
   it("续费日还没到时显示即将续费，不显示待确认", async () => {
     const soon = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
-    const upcoming: Subscription = { ...subscription, nextBillingDate: soon, nextRenewalDate: soon, renewalState: "due" };
+    const upcoming: Subscription = {
+      ...subscription,
+      nextBillingDate: soon,
+      nextRenewalDate: soon,
+      renewalState: "due"
+    };
     vi.spyOn(api, "subscriptions").mockResolvedValue({ items: [upcoming], total: 1, page: 1, pageSize: 100 });
     renderPage("/matters?tab=subscriptions");
     const card = (await screen.findByText("OpenAI")).closest("article")!;

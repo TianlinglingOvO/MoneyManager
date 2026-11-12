@@ -12,7 +12,9 @@ describe("SQLite 备份", () => {
     context = createTestContext({ backupRetentionCount: 2 });
     context.repository.createTransaction(transactionInput(expenseCategory(context).id));
   });
-  afterEach(() => { context.cleanup(); });
+  afterEach(() => {
+    context.cleanup();
+  });
 
   it("生成一致性快照并只保留配置的最近份数", async () => {
     const service = new BackupService(context.database, context.repository, context.config);
@@ -25,7 +27,9 @@ describe("SQLite 备份", () => {
     expect(existsSync(latestPath)).toBe(true);
     expect(readdirSync(context.config.backupLocalDir).filter((name) => name.endsWith(".sqlite"))).toHaveLength(2);
     const snapshot = new DatabaseSync(latestPath, { readOnly: true });
-    expect((snapshot.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check).toBe("ok");
+    expect((snapshot.prepare("PRAGMA integrity_check").get() as { integrity_check: string }).integrity_check).toBe(
+      "ok"
+    );
     expect(snapshot.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
     snapshot.close();
     const status = service.status();
@@ -40,7 +44,11 @@ describe("SQLite 备份", () => {
   it("远端加密失败不会掩盖本地快照成功，并单独记录远端失败", async () => {
     context.config.backupAgeRecipient = "age1test";
     context.config.rcloneRemote = "gdrive:";
-    const failedRunner = (() => ({ status: 1, stdout: "", stderr: "" })) as unknown as typeof import("node:child_process").spawnSync;
+    const failedRunner = (() => ({
+      status: 1,
+      stdout: "",
+      stderr: ""
+    })) as unknown as typeof import("node:child_process").spawnSync;
     const service = new BackupService(context.database, context.repository, context.config, failedRunner);
     const result = await service.createBackup();
     expect(result.success).toBe(true);

@@ -33,14 +33,14 @@ import type {
   SubscriptionPayment,
   SubscriptionSummary
 } from "@shared/types";
-import {
-  clearConnectionIssue,
-  reportConnectionIssue,
-  type ConnectionIssueCode
-} from "./connection-status";
+import { clearConnectionIssue, reportConnectionIssue, type ConnectionIssueCode } from "./connection-status";
 
 export class ApiError extends Error {
-  constructor(message: string, public readonly code = "API_ERROR", public readonly status = 500) {
+  constructor(
+    message: string,
+    public readonly code = "API_ERROR",
+    public readonly status = 500
+  ) {
     super(message);
   }
 }
@@ -97,20 +97,22 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) {
-    const code: ConnectionIssueCode = response.status === 401
-      ? "AUTH_EXPIRED"
-      : response.status === 403
-        ? "FORBIDDEN"
-        : response.status >= 500
-          ? "SERVICE_UNAVAILABLE"
-          : "INVALID_RESPONSE";
-    const message = code === "AUTH_EXPIRED"
-      ? "Cloudflare 登录状态已过期"
-      : code === "FORBIDDEN"
-        ? "当前账号没有访问权限"
-        : code === "SERVICE_UNAVAILABLE"
-          ? "账本服务或 Cloudflare Tunnel 暂时不可用"
-          : "账本服务返回了无法识别的内容";
+    const code: ConnectionIssueCode =
+      response.status === 401
+        ? "AUTH_EXPIRED"
+        : response.status === 403
+          ? "FORBIDDEN"
+          : response.status >= 500
+            ? "SERVICE_UNAVAILABLE"
+            : "INVALID_RESPONSE";
+    const message =
+      code === "AUTH_EXPIRED"
+        ? "Cloudflare 登录状态已过期"
+        : code === "FORBIDDEN"
+          ? "当前账号没有访问权限"
+          : code === "SERVICE_UNAVAILABLE"
+            ? "账本服务或 Cloudflare Tunnel 暂时不可用"
+            : "账本服务返回了无法识别的内容";
     throw connectionError(code, message, response.status);
   }
 
@@ -182,12 +184,23 @@ export const api = {
     request<Category[]>(`/api/v1/categories${queryString({ kind, includeArchived })}`),
   createCategory: (input: Pick<Category, "kind" | "name" | "icon" | "color"> & { isFixed?: boolean }) =>
     request<Category>("/api/v1/categories", { method: "POST", body: JSON.stringify(input) }),
-  updateCategory: (id: string, input: Partial<Pick<Category, "name" | "icon" | "color" | "sortOrder" | "isArchived" | "isFixed">>) =>
-    request<Category>(`/api/v1/categories/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
+  updateCategory: (
+    id: string,
+    input: Partial<Pick<Category, "name" | "icon" | "color" | "sortOrder" | "isArchived" | "isFixed">>
+  ) => request<Category>(`/api/v1/categories/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   reorderCategories: (kind: "expense" | "income", categoryIds: string[]) =>
     request<Category[]>("/api/v1/categories/order", { method: "PUT", body: JSON.stringify({ kind, categoryIds }) }),
-  manageCategory: (id: string, input: { action: "archive" | "restore" | "delete" } | { action: "migrate"; targetCategoryId: string } | { action: "purge"; expectedRevision: string; confirmName: string }) =>
-    request<CategoryDispositionResult>(`/api/v1/categories/${id}/disposition`, { method: "POST", body: JSON.stringify(input) }),
+  manageCategory: (
+    id: string,
+    input:
+      | { action: "archive" | "restore" | "delete" }
+      | { action: "migrate"; targetCategoryId: string }
+      | { action: "purge"; expectedRevision: string; confirmName: string }
+  ) =>
+    request<CategoryDispositionResult>(`/api/v1/categories/${id}/disposition`, {
+      method: "POST",
+      body: JSON.stringify(input)
+    }),
   categoryDeletionImpact: (id: string) => request<CategoryDeletionImpact>(`/api/v1/categories/${id}/deletion-impact`),
   transactions: (filters: Record<string, string | number | boolean | undefined>) =>
     request<TransactionList>(`/api/v1/transactions${queryString(filters)}`),
@@ -203,19 +216,26 @@ export const api = {
       body: JSON.stringify({ ...input, expectedUpdatedAt })
     }),
   transaction: (id: string) => request<Transaction>(`/api/v1/transactions/${id}`),
-  deleteTransaction: (id: string, expectedUpdatedAt: string) => request<Transaction>(`/api/v1/transactions/${id}`, {
-    method: "DELETE",
-    body: JSON.stringify({ expectedUpdatedAt })
-  }),
+  deleteTransaction: (id: string, expectedUpdatedAt: string) =>
+    request<Transaction>(`/api/v1/transactions/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify({ expectedUpdatedAt })
+    }),
   restoreTransaction: (id: string) => request<Transaction>(`/api/v1/transactions/${id}/restore`, { method: "POST" }),
-  permanentlyDeleteTransaction: (id: string, expectedUpdatedAt: string) => request<PermanentDeletionResult>(`/api/v1/transactions/${id}/permanent`, {
-    method: "DELETE",
-    body: JSON.stringify({ expectedUpdatedAt, confirmation: "PERMANENT_DELETE" })
-  }),
+  permanentlyDeleteTransaction: (id: string, expectedUpdatedAt: string) =>
+    request<PermanentDeletionResult>(`/api/v1/transactions/${id}/permanent`, {
+      method: "DELETE",
+      body: JSON.stringify({ expectedUpdatedAt, confirmation: "PERMANENT_DELETE" })
+    }),
   report: (grain: "day" | "week" | "month" | "year", anchor: string, kind: "expense" | "income") =>
     request<FinanceReport>(`/api/v1/reports/finance${queryString({ grain, anchor, kind })}`),
-  dailyTotals: (filters: { start: string; end: string; kind?: "expense" | "income"; categoryId?: string; search?: string }) =>
-    request<DailyTransactionTotal[]>(`/api/v1/reports/daily-totals${queryString(filters)}`),
+  dailyTotals: (filters: {
+    start: string;
+    end: string;
+    kind?: "expense" | "income";
+    categoryId?: string;
+    search?: string;
+  }) => request<DailyTransactionTotal[]>(`/api/v1/reports/daily-totals${queryString(filters)}`),
   budget: (month: string) => request<MonthlyBudget>(`/api/v1/budgets/${month}`),
   updateBudget: (month: string, input: MonthlyBudgetInput, requestId = crypto.randomUUID()) =>
     request<MonthlyBudget>(`/api/v1/budgets/${month}`, {
@@ -229,8 +249,7 @@ export const api = {
       headers: { "Idempotency-Key": requestId },
       body: JSON.stringify({ expectedUpdatedAt })
     }),
-  healthReport: (month: string) =>
-    request<HealthReport>(`/api/v1/reports/health${queryString({ month })}`),
+  healthReport: (month: string) => request<HealthReport>(`/api/v1/reports/health${queryString({ month })}`),
   acknowledgeHealthIssue: (fingerprint: string, month: string) =>
     request<HealthReport>(`/api/v1/reports/health/${fingerprint}/acknowledge`, {
       method: "POST",
@@ -249,86 +268,179 @@ export const api = {
     }),
   status: () => request<SystemStatus>("/api/v1/status"),
   reloadService: () => request<SystemReload>("/api/v1/system/reload", { method: "POST", body: "{}" }),
-  settings: () => request<{
-    currency: "CNY";
-    timezone?: string;
-    today?: string;
-    rows: Array<{ key: string; value: string; updated_at: string }>;
-  }>("/api/v1/settings"),
+  settings: () =>
+    request<{
+      currency: "CNY";
+      timezone?: string;
+      today?: string;
+      rows: Array<{ key: string; value: string; updated_at: string }>;
+    }>("/api/v1/settings"),
   appearance: () => request<AppearancePreferences>("/api/v1/appearance"),
   updateAppearance: (input: Partial<Pick<AppearancePreferences, "preset" | "accent" | "backgroundPreset">>) =>
     request<AppearancePreferences>("/api/v1/appearance", { method: "PATCH", body: JSON.stringify(input) }),
-  updateTimezone: (timezone: string) => request<{ timezone: string }>("/api/v1/settings/timezone", {
-    method: "PATCH",
-    body: JSON.stringify({ timezone })
-  }),
-  backup: () => request<{ createdAt: string; localPath: string; remoteUploaded: boolean; remoteMessage: string }>("/api/v1/backups", { method: "POST" }),
+  updateTimezone: (timezone: string) =>
+    request<{ timezone: string }>("/api/v1/settings/timezone", {
+      method: "PATCH",
+      body: JSON.stringify({ timezone })
+    }),
+  backup: () =>
+    request<{ createdAt: string; localPath: string; remoteUploaded: boolean; remoteMessage: string }>(
+      "/api/v1/backups",
+      { method: "POST" }
+    ),
   openClawSettings: () => request<OpenClawControlSettings>("/api/v1/openclaw/settings"),
-  updateOpenClawSettings: (mode: "confirm" | "direct") => request<OpenClawControlSettings>("/api/v1/openclaw/settings", {
-    method: "PATCH", body: JSON.stringify({ mode })
-  }),
-  openClawOperations: (limit = 50) => request<OpenClawOperation[]>(`/api/v1/openclaw/operations${queryString({ limit })}`),
+  updateOpenClawSettings: (mode: "confirm" | "direct") =>
+    request<OpenClawControlSettings>("/api/v1/openclaw/settings", {
+      method: "PATCH",
+      body: JSON.stringify({ mode })
+    }),
+  openClawOperations: (limit = 50) =>
+    request<OpenClawOperation[]>(`/api/v1/openclaw/operations${queryString({ limit })}`),
   openClawOperation: (id: string) => request<OpenClawOperationDetail>(`/api/v1/openclaw/operations/${id}`),
-  undoOpenClawOperation: (id: string) => request<OpenClawOperation>(`/api/v1/openclaw/operations/${id}/undo`, { method: "POST" }),
+  undoOpenClawOperation: (id: string) =>
+    request<OpenClawOperation>(`/api/v1/openclaw/operations/${id}/undo`, { method: "POST" }),
 
   borrowers: (includeArchived = false, page?: number) =>
-    request<Borrower[] | MatterList<Borrower>>(`/api/v1/borrowers${queryString({ includeArchived, page, pageSize: page ? 100 : undefined })}`),
+    request<Borrower[] | MatterList<Borrower>>(
+      `/api/v1/borrowers${queryString({ includeArchived, page, pageSize: page ? 100 : undefined })}`
+    ),
   // The all* helpers go through the single-page calls so every list request shares one code path.
   allBorrowers: () => allPages<Borrower>((page) => api.borrowers(true, page)),
   createBorrower: (input: { name: string }, requestId = crypto.randomUUID()) =>
-    request<Borrower>("/api/v1/borrowers", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
+    request<Borrower>("/api/v1/borrowers", {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
   updateBorrower: (id: string, input: { name?: string; isArchived?: boolean; expectedUpdatedAt?: string }) =>
     request<Borrower>(`/api/v1/borrowers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   loanSummary: () => request<LoanSummary>("/api/v1/loans/summary"),
-  loans: (filters: { borrowerId?: string; status?: string; loanStatus?: "active" | "settled"; includeDeleted?: boolean; page?: number; pageSize?: number } = {}) =>
-    request<Loan[] | MatterList<Loan>>(`/api/v1/loans${queryString(filters)}`),
+  loans: (
+    filters: {
+      borrowerId?: string;
+      status?: string;
+      loanStatus?: "active" | "settled";
+      includeDeleted?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {}
+  ) => request<Loan[] | MatterList<Loan>>(`/api/v1/loans${queryString(filters)}`),
   allLoans: (status: "active" | "trash") => allPages<Loan>((page) => api.loans({ status, page, pageSize: 100 })),
   loan: (id: string) => request<Loan>(`/api/v1/loans/${id}`),
   createLoan: (input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<Loan>("/api/v1/loans", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
+    request<Loan>("/api/v1/loans", {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
   updateLoan: (id: string, input: Record<string, unknown>) =>
     request<Loan>(`/api/v1/loans/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
-  deleteLoan: (id: string, expectedUpdatedAt?: string) => request<Loan>(`/api/v1/loans/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
+  deleteLoan: (id: string, expectedUpdatedAt?: string) =>
+    request<Loan>(`/api/v1/loans/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
   restoreLoan: (id: string) => request<Loan>(`/api/v1/loans/${id}/restore`, { method: "POST" }),
-  loanRepayments: (id: string, status: "active" | "trash" = "active") => request<LoanRepayment[]>(`/api/v1/loans/${id}/repayments${queryString({ status })}`),
+  loanRepayments: (id: string, status: "active" | "trash" = "active") =>
+    request<LoanRepayment[]>(`/api/v1/loans/${id}/repayments${queryString({ status })}`),
   createLoanRepayment: (id: string, input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<LoanRepayment>(`/api/v1/loans/${id}/repayments`, { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
-  deleteLoanRepayment: (loanId: string, repaymentId: string, expectedUpdatedAt?: string) => request<LoanRepayment>(`/api/v1/loans/${loanId}/repayments/${repaymentId}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
-  restoreLoanRepayment: (loanId: string, repaymentId: string) => request<LoanRepayment>(`/api/v1/loans/${loanId}/repayments/${repaymentId}/restore`, { method: "POST" }),
+    request<LoanRepayment>(`/api/v1/loans/${id}/repayments`, {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
+  deleteLoanRepayment: (loanId: string, repaymentId: string, expectedUpdatedAt?: string) =>
+    request<LoanRepayment>(`/api/v1/loans/${loanId}/repayments/${repaymentId}`, {
+      method: "DELETE",
+      body: JSON.stringify({ expectedUpdatedAt })
+    }),
+  restoreLoanRepayment: (loanId: string, repaymentId: string) =>
+    request<LoanRepayment>(`/api/v1/loans/${loanId}/repayments/${repaymentId}/restore`, { method: "POST" }),
   subscriptionSummary: () => request<SubscriptionSummary>("/api/v1/subscriptions/summary"),
-  subscriptions: (filters: { status?: string; subscriptionStatus?: "active" | "paused" | "cancelled"; includeDeleted?: boolean; page?: number; pageSize?: number } = {}) =>
-    request<Subscription[] | MatterList<Subscription>>(`/api/v1/subscriptions${queryString(filters)}`),
-  allSubscriptions: (status: "active" | "trash") => allPages<Subscription>((page) => api.subscriptions({ status, page, pageSize: 100 })),
+  subscriptions: (
+    filters: {
+      status?: string;
+      subscriptionStatus?: "active" | "paused" | "cancelled";
+      includeDeleted?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {}
+  ) => request<Subscription[] | MatterList<Subscription>>(`/api/v1/subscriptions${queryString(filters)}`),
+  allSubscriptions: (status: "active" | "trash") =>
+    allPages<Subscription>((page) => api.subscriptions({ status, page, pageSize: 100 })),
   subscription: (id: string) => request<Subscription>(`/api/v1/subscriptions/${id}`),
   createSubscription: (input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<Subscription>("/api/v1/subscriptions", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
+    request<Subscription>("/api/v1/subscriptions", {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
   updateSubscription: (id: string, input: Record<string, unknown>) =>
     request<Subscription>(`/api/v1/subscriptions/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
-  deleteSubscription: (id: string, expectedUpdatedAt?: string) => request<Subscription>(`/api/v1/subscriptions/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
+  deleteSubscription: (id: string, expectedUpdatedAt?: string) =>
+    request<Subscription>(`/api/v1/subscriptions/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify({ expectedUpdatedAt })
+    }),
   restoreSubscription: (id: string) => request<Subscription>(`/api/v1/subscriptions/${id}/restore`, { method: "POST" }),
-  subscriptionPayments: (id: string, status: "active" | "trash" = "active") => request<SubscriptionPayment[]>(`/api/v1/subscriptions/${id}/payments${queryString({ status })}`),
+  subscriptionPayments: (id: string, status: "active" | "trash" = "active") =>
+    request<SubscriptionPayment[]>(`/api/v1/subscriptions/${id}/payments${queryString({ status })}`),
   createSubscriptionPayment: (id: string, input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<SubscriptionPayment>(`/api/v1/subscriptions/${id}/payments`, { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
-  deleteSubscriptionPayment: (subscriptionId: string, paymentId: string, expectedUpdatedAt?: string) => request<SubscriptionPayment>(`/api/v1/subscriptions/${subscriptionId}/payments/${paymentId}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
-  restoreSubscriptionPayment: (subscriptionId: string, paymentId: string) => request<SubscriptionPayment>(`/api/v1/subscriptions/${subscriptionId}/payments/${paymentId}/restore`, { method: "POST" }),
+    request<SubscriptionPayment>(`/api/v1/subscriptions/${id}/payments`, {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
+  deleteSubscriptionPayment: (subscriptionId: string, paymentId: string, expectedUpdatedAt?: string) =>
+    request<SubscriptionPayment>(`/api/v1/subscriptions/${subscriptionId}/payments/${paymentId}`, {
+      method: "DELETE",
+      body: JSON.stringify({ expectedUpdatedAt })
+    }),
+  restoreSubscriptionPayment: (subscriptionId: string, paymentId: string) =>
+    request<SubscriptionPayment>(`/api/v1/subscriptions/${subscriptionId}/payments/${paymentId}/restore`, {
+      method: "POST"
+    }),
   planSummary: () => request<PlanSummary>("/api/v1/plans/summary"),
-  plans: (filters: { status?: string; planStatus?: "open" | "completed" | "cancelled"; includeDeleted?: boolean; page?: number; pageSize?: number } = {}) =>
-    request<Plan[] | MatterList<Plan>>(`/api/v1/plans${queryString(filters)}`),
+  plans: (
+    filters: {
+      status?: string;
+      planStatus?: "open" | "completed" | "cancelled";
+      includeDeleted?: boolean;
+      page?: number;
+      pageSize?: number;
+    } = {}
+  ) => request<Plan[] | MatterList<Plan>>(`/api/v1/plans${queryString(filters)}`),
   allPlans: (status: "active" | "trash") => allPages<Plan>((page) => api.plans({ status, page, pageSize: 100 })),
   plan: (id: string) => request<Plan>(`/api/v1/plans/${id}`),
   createPlan: (input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<Plan>("/api/v1/plans", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
+    request<Plan>("/api/v1/plans", {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
   updatePlan: (id: string, input: Record<string, unknown>) =>
     request<Plan>(`/api/v1/plans/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   completePlan: (id: string, input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<Plan>(`/api/v1/plans/${id}/complete`, { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
-  deletePlan: (id: string, expectedUpdatedAt?: string) => request<Plan>(`/api/v1/plans/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
+    request<Plan>(`/api/v1/plans/${id}/complete`, {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
+  deletePlan: (id: string, expectedUpdatedAt?: string) =>
+    request<Plan>(`/api/v1/plans/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
   restorePlan: (id: string) => request<Plan>(`/api/v1/plans/${id}/restore`, { method: "POST" }),
   fundsSummary: () => request<FundsSummary>("/api/v1/funds/summary"),
   activateFunds: (input: Record<string, unknown>, requestId = crypto.randomUUID()) =>
-    request<FundsSummary>("/api/v1/funds/activate", { method: "POST", headers: { "Idempotency-Key": requestId }, body: JSON.stringify(input) }),
-  assignTransactionsAccount: (input: { accountId: string; transactions: Array<{ id: string; expectedUpdatedAt: string }> }) =>
-    request<{ transactions: Transaction[] }>("/api/v1/funds/transactions/assign-account", { method: "POST", body: JSON.stringify(input) }),
+    request<FundsSummary>("/api/v1/funds/activate", {
+      method: "POST",
+      headers: { "Idempotency-Key": requestId },
+      body: JSON.stringify(input)
+    }),
+  assignTransactionsAccount: (input: {
+    accountId: string;
+    transactions: Array<{ id: string; expectedUpdatedAt: string }>;
+  }) =>
+    request<{ transactions: Transaction[] }>("/api/v1/funds/transactions/assign-account", {
+      method: "POST",
+      body: JSON.stringify(input)
+    }),
   accounts: (includeArchived = false) => request<Account[]>(`/api/v1/accounts${queryString({ includeArchived })}`),
   createAccount: (input: Record<string, unknown>) =>
     request<Account>("/api/v1/accounts", { method: "POST", body: JSON.stringify(input) }),
@@ -340,29 +452,49 @@ export const api = {
     request<Account>(`/api/v1/accounts/${id}/restore`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt }) }),
   deleteAccount: (id: string, expectedUpdatedAt: string) =>
     request<void>(`/api/v1/accounts/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt }) }),
-  accountMovements: (filters: { accountId?: string; sourceType?: string; sort?: "recent" | "oldest"; page?: number; pageSize?: number } = {}) =>
-    request<AccountMovementList>(`/api/v1/funds/movements${queryString(filters)}`),
+  accountMovements: (
+    filters: {
+      accountId?: string;
+      sourceType?: string;
+      sort?: "recent" | "oldest";
+      page?: number;
+      pageSize?: number;
+    } = {}
+  ) => request<AccountMovementList>(`/api/v1/funds/movements${queryString(filters)}`),
   transfers: (includeDeleted = false) => request<Transfer[]>(`/api/v1/transfers${queryString({ includeDeleted })}`),
   createTransfer: (input: Record<string, unknown>) =>
     request<Transfer>("/api/v1/transfers", { method: "POST", body: JSON.stringify(input) }),
   updateTransfer: (id: string, input: Record<string, unknown>) =>
     request<Transfer>(`/api/v1/transfers/${id}`, { method: "PATCH", body: JSON.stringify(input) }),
   deleteTransfer: (id: string, expectedUpdatedAt: string, requestId = crypto.randomUUID()) =>
-    request<Transfer>(`/api/v1/transfers/${id}`, { method: "DELETE", body: JSON.stringify({ expectedUpdatedAt, requestId }) }),
+    request<Transfer>(`/api/v1/transfers/${id}`, {
+      method: "DELETE",
+      body: JSON.stringify({ expectedUpdatedAt, requestId })
+    }),
   restoreTransfer: (id: string, expectedUpdatedAt: string, requestId = crypto.randomUUID()) =>
-    request<Transfer>(`/api/v1/transfers/${id}/restore`, { method: "POST", body: JSON.stringify({ expectedUpdatedAt, requestId }) }),
+    request<Transfer>(`/api/v1/transfers/${id}/restore`, {
+      method: "POST",
+      body: JSON.stringify({ expectedUpdatedAt, requestId })
+    }),
   adjustAccount: (input: Record<string, unknown>) =>
     request<AccountAdjustment>("/api/v1/funds/adjustments", { method: "POST", body: JSON.stringify(input) }),
   accountAdjustments: (filters: { accountId?: string; page?: number; pageSize?: number } = {}) =>
     request<AccountAdjustmentList>("/api/v1/funds/adjustments" + queryString(filters)),
   undoAccountAdjustment: (id: string, input: { expectedUpdatedAt: string; requestId: string }) =>
     request<Account>("/api/v1/funds/adjustments/" + id + "/undo", { method: "POST", body: JSON.stringify(input) }),
-  refundTransaction: (id: string, expectedUpdatedAt: string, accountId?: string | null, requestId = crypto.randomUUID()) =>
+  refundTransaction: (
+    id: string,
+    expectedUpdatedAt: string,
+    accountId?: string | null,
+    requestId = crypto.randomUUID()
+  ) =>
     request<Transaction>(`/api/v1/transactions/${id}/refund`, {
-      method: "POST", body: JSON.stringify({ expectedUpdatedAt, accountId, requestId })
+      method: "POST",
+      body: JSON.stringify({ expectedUpdatedAt, accountId, requestId })
     }),
   undoTransactionRefund: (id: string, expectedUpdatedAt: string, requestId = crypto.randomUUID()) =>
     request<Transaction>(`/api/v1/transactions/${id}/refund/undo`, {
-      method: "POST", body: JSON.stringify({ expectedUpdatedAt, requestId })
+      method: "POST",
+      body: JSON.stringify({ expectedUpdatedAt, requestId })
     })
 };

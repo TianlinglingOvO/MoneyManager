@@ -10,10 +10,68 @@ vi.mock("recharts", () => ({
   ResponsiveContainer: ({ children }: { children: ReactNode }) => <div>{children}</div>,
   AreaChart: ({ children }: { children: ReactNode }) => <svg>{children}</svg>,
   ComposedChart: ({ children }: { children: ReactNode }) => <svg>{children}</svg>,
-  Line: ({ isAnimationActive, strokeDasharray }: { isAnimationActive: boolean; strokeDasharray?: string }) => <foreignObject data-testid="previous-line" data-active={isAnimationActive} data-dash={strokeDasharray} />,
+  Line: ({ isAnimationActive, strokeDasharray }: { isAnimationActive: boolean; strokeDasharray?: string }) => (
+    <foreignObject data-testid="previous-line" data-active={isAnimationActive} data-dash={strokeDasharray} />
+  ),
   PieChart: ({ children }: { children: ReactNode }) => <svg>{children}</svg>,
-  Area: ({ animationBegin, animationDuration, animationEasing, isAnimationActive, onAnimationStart, onAnimationEnd }: { animationBegin: number; animationDuration: number; animationEasing: string; isAnimationActive: boolean; onAnimationStart: () => void; onAnimationEnd: () => void }) => <foreignObject data-testid="area-motion" data-begin={animationBegin} data-duration={animationDuration} data-easing={animationEasing} data-active={isAnimationActive}><button onClick={onAnimationStart}>趋势开始</button><button onClick={onAnimationEnd}>趋势完成</button></foreignObject>,
-  Pie: ({ animationBegin, animationDuration, animationEasing, isAnimationActive, paddingAngle, onAnimationStart, onAnimationEnd, children }: { animationBegin: number; animationDuration: number; animationEasing: string; isAnimationActive: boolean; paddingAngle: number; onAnimationStart: () => void; onAnimationEnd: () => void; children: ReactNode }) => <foreignObject data-testid="pie-motion" data-begin={animationBegin} data-duration={animationDuration} data-easing={animationEasing} data-active={isAnimationActive} data-padding={paddingAngle}><button onClick={onAnimationStart}>构成开始</button><button onClick={onAnimationEnd}>构成完成</button>{children}</foreignObject>,
+  Area: ({
+    animationBegin,
+    animationDuration,
+    animationEasing,
+    isAnimationActive,
+    onAnimationStart,
+    onAnimationEnd
+  }: {
+    animationBegin: number;
+    animationDuration: number;
+    animationEasing: string;
+    isAnimationActive: boolean;
+    onAnimationStart: () => void;
+    onAnimationEnd: () => void;
+  }) => (
+    <foreignObject
+      data-testid="area-motion"
+      data-begin={animationBegin}
+      data-duration={animationDuration}
+      data-easing={animationEasing}
+      data-active={isAnimationActive}
+    >
+      <button onClick={onAnimationStart}>趋势开始</button>
+      <button onClick={onAnimationEnd}>趋势完成</button>
+    </foreignObject>
+  ),
+  Pie: ({
+    animationBegin,
+    animationDuration,
+    animationEasing,
+    isAnimationActive,
+    paddingAngle,
+    onAnimationStart,
+    onAnimationEnd,
+    children
+  }: {
+    animationBegin: number;
+    animationDuration: number;
+    animationEasing: string;
+    isAnimationActive: boolean;
+    paddingAngle: number;
+    onAnimationStart: () => void;
+    onAnimationEnd: () => void;
+    children: ReactNode;
+  }) => (
+    <foreignObject
+      data-testid="pie-motion"
+      data-begin={animationBegin}
+      data-duration={animationDuration}
+      data-easing={animationEasing}
+      data-active={isAnimationActive}
+      data-padding={paddingAngle}
+    >
+      <button onClick={onAnimationStart}>构成开始</button>
+      <button onClick={onAnimationEnd}>构成完成</button>
+      {children}
+    </foreignObject>
+  ),
   Cell: ({ className }: { className?: string }) => <span className={className} />,
   CartesianGrid: () => null,
   ReferenceLine: () => null,
@@ -23,32 +81,49 @@ vi.mock("recharts", () => ({
 }));
 
 import FinanceCharts from "../src/components/FinanceCharts";
-import { chartMotionEasing, motionDurations, resolveChartMotionToken, useChartMotion, useReducedMotion, useResolvedChartMotionToken } from "../src/motion";
+import {
+  chartMotionEasing,
+  motionDurations,
+  resolveChartMotionToken,
+  useChartMotion,
+  useReducedMotion,
+  useResolvedChartMotionToken
+} from "../src/motion";
 
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
 });
 
-const categories: CategoryMetric[] = [{
-  categoryId: "category-1",
-  name: "餐饮",
-  icon: "饭",
-  color: "#d66a4c",
-  amountMinor: 12_340,
-  percent: 100,
-  previousAmountMinor: 0,
-  deltaMinor: 12_340,
-  changePercent: null,
-  changeState: "new"
-}];
+const categories: CategoryMetric[] = [
+  {
+    categoryId: "category-1",
+    name: "餐饮",
+    icon: "饭",
+    color: "#d66a4c",
+    amountMinor: 12_340,
+    percent: 100,
+    previousAmountMinor: 0,
+    deltaMinor: 12_340,
+    changePercent: null,
+    changeState: "new"
+  }
+];
 const trend: TrendPoint[] = [{ key: "2026-08-20", label: "8月20日", amountMinor: 12_340 }];
 
 function ReducedMotionProbe() {
   return <output>{useReducedMotion() ? "减少动画" : "正常动画"}</output>;
 }
 
-function ResolvedMotionProbe({ requested, placeholder, hasData }: { requested: number; placeholder: boolean; hasData: boolean }) {
+function ResolvedMotionProbe({
+  requested,
+  placeholder,
+  hasData
+}: {
+  requested: number;
+  placeholder: boolean;
+  hasData: boolean;
+}) {
   return <output data-testid="resolved-token">{useResolvedChartMotionToken(requested, placeholder, hasData)}</output>;
 }
 
@@ -62,7 +137,17 @@ function ChartMotionProbe({ token }: { token: number }) {
 
 describe("功能动效", () => {
   it("图表从首帧开始并使用独立时长与缓动", () => {
-    render(<FinanceCharts trend={trend} categories={categories} kind="expense" averageMinor={1_234} averageLabel="日均" animationToken={1} variant="both" />);
+    render(
+      <FinanceCharts
+        trend={trend}
+        categories={categories}
+        kind="expense"
+        averageMinor={1_234}
+        averageLabel="日均"
+        animationToken={1}
+        variant="both"
+      />
+    );
 
     expect(screen.getByTestId("area-motion")).toHaveAttribute("data-begin", "0");
     expect(screen.getByTestId("area-motion")).toHaveAttribute("data-duration", String(motionDurations.trendChart));
@@ -76,7 +161,17 @@ describe("功能动效", () => {
   });
 
   it("动画只由各自的 Recharts 完成回调结束", async () => {
-    render(<FinanceCharts trend={trend} categories={categories} kind="expense" averageMinor={1_234} averageLabel="日均" animationToken={1} variant="both" />);
+    render(
+      <FinanceCharts
+        trend={trend}
+        categories={categories}
+        kind="expense"
+        averageMinor={1_234}
+        averageLabel="日均"
+        animationToken={1}
+        variant="both"
+      />
+    );
 
     expect(screen.getByTestId("area-motion")).toHaveAttribute("data-active", "true");
     expect(screen.getByTestId("pie-motion")).toHaveAttribute("data-active", "true");
@@ -118,7 +213,18 @@ describe("功能动效", () => {
   });
 
   it("减少动画时无需等待完成回调", () => {
-    render(<FinanceCharts trend={trend} categories={categories} kind="expense" averageMinor={1_234} averageLabel="日均" animationToken={1} motionEnabled={false} variant="both" />);
+    render(
+      <FinanceCharts
+        trend={trend}
+        categories={categories}
+        kind="expense"
+        averageMinor={1_234}
+        averageLabel="日均"
+        animationToken={1}
+        motionEnabled={false}
+        variant="both"
+      />
+    );
     expect(screen.getByTestId("area-motion")).toHaveAttribute("data-active", "false");
     expect(screen.getByTestId("pie-motion")).toHaveAttribute("data-active", "false");
   });
@@ -126,16 +232,23 @@ describe("功能动效", () => {
   it("响应系统减少动画设置及其运行时变化", () => {
     let matches = true;
     let listener: (() => void) | undefined;
-    vi.stubGlobal("matchMedia", vi.fn(() => ({
-      get matches() { return matches; },
-      media: "(prefers-reduced-motion: reduce)",
-      onchange: null,
-      addEventListener: (_type: string, next: () => void) => { listener = next; },
-      removeEventListener: () => undefined,
-      addListener: () => undefined,
-      removeListener: () => undefined,
-      dispatchEvent: () => true
-    })));
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn(() => ({
+        get matches() {
+          return matches;
+        },
+        media: "(prefers-reduced-motion: reduce)",
+        onchange: null,
+        addEventListener: (_type: string, next: () => void) => {
+          listener = next;
+        },
+        removeEventListener: () => undefined,
+        addListener: () => undefined,
+        removeListener: () => undefined,
+        dispatchEvent: () => true
+      }))
+    );
 
     render(<ReducedMotionProbe />);
     expect(screen.getByText("减少动画")).toBeInTheDocument();

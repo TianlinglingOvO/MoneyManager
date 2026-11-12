@@ -45,15 +45,27 @@ export function createTestContext(overrides: Partial<AppConfig> = {}): TestConte
 }
 
 export function expenseCategory(context: TestContext) {
-  return context.repository.listCategories("expense")[0] ?? context.repository.createCategory({
-    kind: "expense", name: "餐饮", icon: "餐", color: "#D66A4C"
-  });
+  return (
+    context.repository.listCategories("expense")[0] ??
+    context.repository.createCategory({
+      kind: "expense",
+      name: "餐饮",
+      icon: "餐",
+      color: "#D66A4C"
+    })
+  );
 }
 
 export function incomeCategory(context: TestContext) {
-  return context.repository.listCategories("income")[0] ?? context.repository.createCategory({
-    kind: "income", name: "工资", icon: "收", color: "#2E7D61"
-  });
+  return (
+    context.repository.listCategories("income")[0] ??
+    context.repository.createCategory({
+      kind: "income",
+      name: "工资",
+      icon: "收",
+      color: "#2E7D61"
+    })
+  );
 }
 
 export function transactionInput(categoryId: string, overrides: Record<string, unknown> = {}) {

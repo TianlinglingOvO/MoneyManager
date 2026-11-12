@@ -1,9 +1,4 @@
-export type ConnectionIssueCode =
-  | "AUTH_EXPIRED"
-  | "FORBIDDEN"
-  | "OFFLINE"
-  | "SERVICE_UNAVAILABLE"
-  | "INVALID_RESPONSE";
+export type ConnectionIssueCode = "AUTH_EXPIRED" | "FORBIDDEN" | "OFFLINE" | "SERVICE_UNAVAILABLE" | "INVALID_RESPONSE";
 
 export interface ConnectionIssue {
   code: ConnectionIssueCode;

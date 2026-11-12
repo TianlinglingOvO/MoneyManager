@@ -7,7 +7,8 @@ import { RELOAD_EXIT_CODE, setReloadExitHandler } from "./reload";
 const config = loadConfig();
 validateProductionConfig(config);
 const database = getDatabase(config);
-const storedTimezone = database.prepare("SELECT value FROM settings WHERE key = 'timezone'").get() as { value?: string } | undefined;
+const storedTimezone = database.prepare("SELECT value FROM settings WHERE key = 'timezone'").get() as
+  { value?: string } | undefined;
 if (storedTimezone?.value) config.timezone = storedTimezone.value;
 const { app, services } = createApp(config, database);
 const server = createServer(app);

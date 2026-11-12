@@ -69,7 +69,11 @@ export function attachFundsRoutes(app: Express, { config, services }: AppContext
   });
 
   app.get("/api/v1/transfers.csv", (_request, response) => {
-    sendCsv(response, `money-manager-transfers-${ledgerDate(config.timezone)}.csv`, transfersCsv(funds.exportData().funds));
+    sendCsv(
+      response,
+      `money-manager-transfers-${ledgerDate(config.timezone)}.csv`,
+      transfersCsv(funds.exportData().funds)
+    );
   });
 
   app.get("/api/v1/transfers", (request, response) => {

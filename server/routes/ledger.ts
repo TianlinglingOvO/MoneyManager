@@ -54,7 +54,9 @@ export function attachLedgerRoutes(app: Express, { config, services }: AppContex
   });
 
   app.get("/api/v1/transactions.csv", (request, response) => {
-    const query = transactionQuerySchema.omit({ page: true, pageSize: true, sort: true, deleted: true }).parse(request.query);
+    const query = transactionQuerySchema
+      .omit({ page: true, pageSize: true, sort: true, deleted: true })
+      .parse(request.query);
     if (query.start && query.end && query.start > query.end) throw new AppError("开始日期不能晚于结束日期");
     const transactions = repository.listAllTransactions({ ...query, deleted: "active", sort: "date" });
     const label = query.start && query.end ? `${query.start}_${query.end}` : ledgerDate(config.timezone);
@@ -81,7 +83,12 @@ export function attachLedgerRoutes(app: Express, { config, services }: AppContex
   app.patch("/api/v1/transactions/:id", (request, response) => {
     const { expectedUpdatedAt, ...patch } = transactionUpdateRequestSchema.parse(request.body);
     response.json({
-      data: repository.updateTransaction(routeId(request), transactionPatchSchema.parse(patch), "user", expectedUpdatedAt)
+      data: repository.updateTransaction(
+        routeId(request),
+        transactionPatchSchema.parse(patch),
+        "user",
+        expectedUpdatedAt
+      )
     });
   });
 

@@ -44,26 +44,35 @@ function inspectDatabase(databasePath) {
   try {
     const integrity = database.prepare("PRAGMA integrity_check").get().integrity_check;
     const foreignKeyIssues = database.prepare("PRAGMA foreign_key_check").all().length;
-    const existing = new Set(database.prepare(
-      "SELECT name FROM sqlite_master WHERE type = 'table'"
-    ).all().map((row) => row.name));
-    const counts = Object.fromEntries(trackedTables
-      .filter((table) => existing.has(table))
-      .map((table) => [table, Number(database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count)]));
-    const summaries = Object.fromEntries(trackedTables
-      .filter((table) => existing.has(table))
-      .map((table) => {
-        const primaryKeyColumns = database.prepare(`PRAGMA table_info("${table}")`).all()
-          .filter((column) => Number(column.pk) > 0)
-          .sort((left, right) => Number(left.pk) - Number(right.pk))
-          .map((column) => column.name);
-        const identityColumns = primaryKeyColumns.length > 0 ? primaryKeyColumns : ["rowid"];
-        const quotedColumns = identityColumns.map((column) => `"${column}"`).join(", ");
-        const identities = database.prepare(
-          `SELECT ${quotedColumns} FROM "${table}" ORDER BY ${quotedColumns}`
-        ).all();
-        return [table, createHash("sha256").update(JSON.stringify(identities)).digest("hex")];
-      }));
+    const existing = new Set(
+      database
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .all()
+        .map((row) => row.name)
+    );
+    const counts = Object.fromEntries(
+      trackedTables
+        .filter((table) => existing.has(table))
+        .map((table) => [table, Number(database.prepare(`SELECT COUNT(*) AS count FROM "${table}"`).get().count)])
+    );
+    const summaries = Object.fromEntries(
+      trackedTables
+        .filter((table) => existing.has(table))
+        .map((table) => {
+          const primaryKeyColumns = database
+            .prepare(`PRAGMA table_info("${table}")`)
+            .all()
+            .filter((column) => Number(column.pk) > 0)
+            .sort((left, right) => Number(left.pk) - Number(right.pk))
+            .map((column) => column.name);
+          const identityColumns = primaryKeyColumns.length > 0 ? primaryKeyColumns : ["rowid"];
+          const quotedColumns = identityColumns.map((column) => `"${column}"`).join(", ");
+          const identities = database
+            .prepare(`SELECT ${quotedColumns} FROM "${table}" ORDER BY ${quotedColumns}`)
+            .all();
+          return [table, createHash("sha256").update(JSON.stringify(identities)).digest("hex")];
+        })
+    );
     return { integrity, foreignKeyIssues, counts, summaries };
   } finally {
     database.close();
@@ -111,7 +120,13 @@ async function verifyTemporaryWrite(baseUrl) {
   const transaction = await requestJson(baseUrl, "/api/v1/transactions", {
     method: "POST",
     headers: { "Idempotency-Key": `restore-transaction-${randomUUID()}` },
-    body: JSON.stringify({ kind: category.kind, amountMinor: 1, categoryId: category.id, localDate: settings.today, note: null })
+    body: JSON.stringify({
+      kind: category.kind,
+      amountMinor: 1,
+      categoryId: category.id,
+      localDate: settings.today,
+      note: null
+    })
   });
   const readBack = await requestJson(baseUrl, `/api/v1/transactions/${transaction.id}`);
   if (readBack.id !== transaction.id || readBack.amountMinor !== 1) throw new Error("临时恢复服务未能读回测试账目");
@@ -168,9 +183,7 @@ async function stopChild(child) {
   if (child.exitCode === null) child.kill("SIGKILL");
 }
 
-const selected = process.argv[2]
-  ? path.resolve(projectRoot, process.argv[2])
-  : newestSnapshot();
+const selected = process.argv[2] ? path.resolve(projectRoot, process.argv[2]) : newestSnapshot();
 if (!selected || !existsSync(selected)) throw new Error("没有找到可用于恢复演练的 SQLite 快照");
 if (!existsSync(serverEntry)) throw new Error("缺少 dist-server/index.js，请先运行 npm run build");
 const attemptedAt = new Date().toISOString();
@@ -209,7 +222,9 @@ const child = spawn(process.execPath, [serverEntry], {
   }
 });
 let stderr = "";
-child.stderr.on("data", (chunk) => { stderr += chunk.toString(); });
+child.stderr.on("data", (chunk) => {
+  stderr += chunk.toString();
+});
 
 try {
   const health = await waitForService(`http://127.0.0.1:${port}/health`, child);
@@ -235,14 +250,16 @@ try {
   }
   const successfulAt = new Date().toISOString();
   recordRestoreStatus("success", attemptedAt, successfulAt);
-  console.log(JSON.stringify({
-    snapshot: selected,
-    health,
-    status: status.data,
-    integrity: after.integrity,
-    foreignKeyIssues: after.foreignKeyIssues,
-    counts: after.counts
-  }));
+  console.log(
+    JSON.stringify({
+      snapshot: selected,
+      health,
+      status: status.data,
+      integrity: after.integrity,
+      foreignKeyIssues: after.foreignKeyIssues,
+      counts: after.counts
+    })
+  );
 } catch (error) {
   recordRestoreStatus("failed", attemptedAt);
   await stopChild(child);

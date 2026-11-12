@@ -66,7 +66,10 @@ export function AccountPicker({
     if (unavailable) return;
     setOpen(true);
     window.requestAnimationFrame(() => {
-      const selectedIndex = Math.max(0, accounts.findIndex((account) => account.id === value));
+      const selectedIndex = Math.max(
+        0,
+        accounts.findIndex((account) => account.id === value)
+      );
       const index = position === "first" ? 0 : position === "last" ? accounts.length - 1 : selectedIndex;
       optionRefs.current[index]?.focus();
     });
@@ -88,7 +91,9 @@ export function AccountPicker({
   const onTriggerKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp" || event.key === "Home" || event.key === "End") {
       event.preventDefault();
-      openAndFocus(event.key === "ArrowUp" || event.key === "End" ? "last" : event.key === "Home" ? "first" : "selected");
+      openAndFocus(
+        event.key === "ArrowUp" || event.key === "End" ? "last" : event.key === "Home" ? "first" : "selected"
+      );
     } else if (event.key === "Escape" && open) {
       event.preventDefault();
       event.stopPropagation();
@@ -109,13 +114,14 @@ export function AccountPicker({
     }
     if (!["ArrowDown", "ArrowUp", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const nextIndex = event.key === "Home"
-      ? 0
-      : event.key === "End"
-        ? accounts.length - 1
-        : event.key === "ArrowDown"
-          ? (index + 1) % accounts.length
-          : (index - 1 + accounts.length) % accounts.length;
+    const nextIndex =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? accounts.length - 1
+          : event.key === "ArrowDown"
+            ? (index + 1) % accounts.length
+            : (index - 1 + accounts.length) % accounts.length;
     optionRefs.current[nextIndex]?.focus();
   };
 
@@ -126,7 +132,9 @@ export function AccountPicker({
 
   return (
     <div ref={rootRef} className={`account-picker ${className}`.trim()}>
-      <span id={labelId} className="account-picker__label">{label}</span>
+      <span id={labelId} className="account-picker__label">
+        {label}
+      </span>
       <button
         ref={triggerRef}
         className={`account-picker__trigger ${open ? "is-open" : ""}`.trim()}
@@ -138,33 +146,47 @@ export function AccountPicker({
         aria-haspopup="listbox"
         aria-required={required}
         disabled={unavailable}
-        onClick={() => open ? close(false) : openAndFocus()}
+        onClick={() => (open ? close(false) : openAndFocus())}
         onKeyDown={onTriggerKeyDown}
       >
-        {selected ? <>
-          <span className="account-picker__icon" aria-hidden="true">{selected.icon}</span>
-          <strong>{selected.name}</strong>
-          <small>{formatAccountBalance(selected.balanceMinor, selected.currency)}</small>
-        </> : <span className="account-picker__placeholder">{accounts.length === 0 ? "没有可用账户" : emptyLabel}</span>}
+        {selected ? (
+          <>
+            <span className="account-picker__icon" aria-hidden="true">
+              {selected.icon}
+            </span>
+            <strong>{selected.name}</strong>
+            <small>{formatAccountBalance(selected.balanceMinor, selected.currency)}</small>
+          </>
+        ) : (
+          <span className="account-picker__placeholder">{accounts.length === 0 ? "没有可用账户" : emptyLabel}</span>
+        )}
         <ChevronDown className="account-picker__chevron" size={17} aria-hidden="true" />
       </button>
-      {open && <div id={listboxId} className="account-picker__options" role="listbox" aria-labelledby={labelId}>
-        {accounts.map((account, index) => <button
-          ref={(node) => { optionRefs.current[index] = node; }}
-          className="account-picker__option"
-          key={account.id}
-          type="button"
-          role="option"
-          aria-selected={account.id === value}
-          onClick={() => choose(account.id)}
-          onKeyDown={(event) => onOptionKeyDown(event, index)}
-        >
-          <span className="account-picker__icon" aria-hidden="true">{account.icon}</span>
-          <strong>{account.name}</strong>
-          <small>{formatAccountBalance(account.balanceMinor, account.currency)}</small>
-          {account.id === value && <span className="sr-only">当前选择</span>}
-        </button>)}
-      </div>}
+      {open && (
+        <div id={listboxId} className="account-picker__options" role="listbox" aria-labelledby={labelId}>
+          {accounts.map((account, index) => (
+            <button
+              ref={(node) => {
+                optionRefs.current[index] = node;
+              }}
+              className="account-picker__option"
+              key={account.id}
+              type="button"
+              role="option"
+              aria-selected={account.id === value}
+              onClick={() => choose(account.id)}
+              onKeyDown={(event) => onOptionKeyDown(event, index)}
+            >
+              <span className="account-picker__icon" aria-hidden="true">
+                {account.icon}
+              </span>
+              <strong>{account.name}</strong>
+              <small>{formatAccountBalance(account.balanceMinor, account.currency)}</small>
+              {account.id === value && <span className="sr-only">当前选择</span>}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
