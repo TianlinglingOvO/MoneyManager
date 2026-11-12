@@ -2,6 +2,37 @@
 
 All notable SMB changes are recorded here. The version in `package.json` is canonical.
 
+## 2.10.1 — 2026-11-12
+
+### Fixes
+
+- Plans and subscriptions follow a timezone change immediately. The matters service used to copy the timezone when SMB started, so after the timezone was changed in the browser or by OpenClaw, “due today”, “overdue” and renewal states kept using the old timezone until the service was restarted.
+- The renewal preview in the subscription payment sheet now uses the same billing-cycle function as the server (`shared/billing.ts`) instead of a second copy of the rule.
+
+### Code structure
+
+No behaviour, API, MCP tool, or database change in this section.
+
+- `server/app.ts` is now only the composition root. REST handlers moved to `server/routes/` (ledger, funds, budgets, matters, system), the service graph is built in `server/services.ts`, and the first-run timezone write moved from a route into `server/settings.ts`.
+- `server/mcp.ts` (about 1,700 lines) became `server/mcp/`, with one file per tool domain plus the transport. Tool names, descriptions, and registration order are unchanged.
+- Five copies of “today in the ledger timezone”, two copies of the stable request hash, and two CSV builders were replaced by `server/ledger-date.ts`, `server/stable-hash.ts`, `server/csv.ts`, and `server/exports.ts`.
+- The Matters page (15 components in one file) is split into `src/pages/matters/`, one file per tab and per form; the Funds page moved its activation panel and forms to `src/pages/funds/`. Amount-input formatting and URL date checks are shared from `src/utils.ts`.
+
+### Tooling
+
+- Prettier formats the codebase (`npm run format`, `npm run format:check`, and `npm run check` for format, types, and tests together). The one-off formatting commit is listed in `.git-blame-ignore-revs`.
+- A GitHub Actions workflow runs format check, typecheck, tests, and build on Linux and Windows.
+- `tests/schema-mirror.test.ts` fails when `db/schema.ts` and the migrated database disagree on a table or column.
+- Added `CONTRIBUTING.md`, `.editorconfig`, and a Node.js `>=22` `engines` field.
+
+### Security and dependencies
+
+- Removed the unused `tsup` dev dependency and updated `vite` to 7.3.8 and `drizzle-orm` to 0.45.2 for published advisories. Production dependencies audit clean; the remaining moderate, dev-only advisories are in `vitest` and in packages bundled by `drizzle-kit` and `vite-plugin-pwa`.
+
+### Upgrade notes
+
+- No migration and no configuration change. Deploy as usual: snapshot, `npm.cmd run build`, then Settings → 检查并刷新.
+
 ## 2.10.0 — 2026-11-03
 
 ### MCP

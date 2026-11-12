@@ -2,11 +2,12 @@
 
 ## Project Structure & Module Organization
 
-- `src/` contains the React/Vite PWA. `InsightsPage.tsx` owns `/`; `/analytics` redirects there. `BillsPage.tsx` owns the flat recent, monthly, and yearly bill views. `CategoriesPage.tsx` owns category management at `/categories` (sidebar under 资金, phone header icon); `SettingsPage.tsx` keeps appearance, budget, status, backup, and connection info.
+- `src/` contains the React/Vite PWA. `InsightsPage.tsx` owns `/`; `/analytics` redirects there. `BillsPage.tsx` owns the flat recent, monthly, and yearly bill views. `CategoriesPage.tsx` owns category management at `/categories` (sidebar under 资金, phone header icon); `SettingsPage.tsx` keeps appearance, budget, status, backup, and connection info. A page that outgrows one file keeps its tab shell in `src/pages/<Name>Page.tsx` and moves forms and tabs into a same-named folder: `src/pages/matters/` (one file per tab and per form) and `src/pages/funds/` (activation panel and account, transfer, and calibration forms).
 - Reuse shared components in `src/components/`; keep Recharts imports inside lazy-loaded `FinanceCharts.tsx`. `AccountPicker.tsx` owns in-app account search (every picker for an existing account uses it instead of a native select); `CategoryFilterPicker.tsx` owns the bills category filter; `FundsMissingAccountDetails.tsx` owns aggregated missing-account review. `src/form-state.ts#useDirtyCheck` gives every editable sheet its dirty flag.
 - Keep category composition filtering, percentage calculation, and adaptive sector spacing in `src/category-composition.ts`; do not duplicate those rules in page components. Keep same-progress comparison labels in `src/insights-comparison.ts`.
 - `src/appearance.tsx`, `src/device-background.ts`, and `src/ledger-clock.tsx` own appearance, local backgrounds, and ledger date. Tokens and responsive layouts live in `src/styles.css`.
-- `server/` contains app services; `server/funds.ts` owns accounts, movements, transfers, adjustments, refunds, reconciliation, activation baseline, and funds exports. `server/matters.ts` owns borrowers, loans, repayments, subscriptions, payments, plans, ledger links, and matter exports. `server/budgets.ts` owns budget aggregates and `server/health.ts` owns deterministic ledger checks. `shared/` holds Zod schemas/types; `db/` holds migrations (current version 12); `tests/` holds coverage.
+- `server/` contains app services, built once in `server/services.ts` and shared by REST and MCP. `server/app.ts` only composes middleware and mounts routes; REST handlers live in `server/routes/` (ledger, funds, budgets, matters, system) and MCP tools in `server/mcp/` (one file per tool domain plus `transport.ts`). Routes and tools validate input and call a service; they hold no business rule. `server/funds.ts` owns accounts, movements, transfers, adjustments, refunds, reconciliation, activation baseline, and funds exports. `server/matters.ts` owns borrowers, loans, repayments, subscriptions, payments, plans, ledger links, and matter exports. `server/budgets.ts` owns budget aggregates and `server/health.ts` owns deterministic ledger checks. `shared/` holds Zod schemas/types and pure rules both sides must agree on (`shared/billing.ts#addBillingPeriod`); `db/` holds migrations (current version 12) plus `db/schema.ts`, a reference mirror that `tests/schema-mirror.test.ts` keeps in step; `tests/` holds coverage.
+- Do not re-implement shared helpers: the ledger's today comes from `server/ledger-date.ts`, request fingerprints from `server/stable-hash.ts`, CSV output from `server/csv.ts` and `server/exports.ts`, and client amount parsing/formatting and URL date checks from `src/utils.ts`.
 - `shared/app-metadata.ts` exposes the external SMB brand and reads the canonical version from `package.json`. Editable brand SVGs and generated PWA icons live in `public/`; regenerate PNGs with `scripts/build-brand-assets.ps1`.
 - Treat `data/`, `backups/`, `.env`, `output/`, `dist/`, and `dist-server/` as generated or private.
 
@@ -17,18 +18,19 @@ Use Node.js 22+; prefer `npm.cmd` on Windows:
 - `npm.cmd run dev`: start API and Vite.
 - `npm.cmd test`: run Vitest once.
 - `npm.cmd run typecheck`: validate browser and server TypeScript.
+- `npm.cmd run format` / `format:check`: apply or verify Prettier formatting; `npm.cmd run check` runs format check, typecheck, and tests together.
 - `npm.cmd run build`: create production output; `npm.cmd start` serves it.
 - `npm.cmd run backup:snapshot -- <label>`: create and integrity-check a pre-deployment SQLite snapshot.
 - `npm.cmd run backup:verify-restore -- [snapshot]`: restore a snapshot in a disposable directory, boot an isolated service, compare counts, and recheck SQLite.
 
 ## Coding Style & Naming Conventions
 
-Use strict TypeScript, two-space indentation, semicolons, and double quotes. Use `PascalCase` for components/types and `camelCase` for functions/variables. Prefer `@/` and `@shared/` imports. Validate with Zod and store currency in integer minor units. Extend semantic CSS tokens; preserve 44px mobile targets, visible focus, WCAG AA, and `prefers-reduced-motion`.
+Use strict TypeScript, two-space indentation, semicolons, and double quotes; Prettier (`.prettierrc.json`, 120 columns) is the formatter and CI rejects unformatted code. Use `PascalCase` for components/types and `camelCase` for functions/variables. Prefer `@/` and `@shared/` imports. Validate with Zod and store currency in integer minor units. Extend semantic CSS tokens; preserve 44px mobile targets, visible focus, WCAG AA, and `prefers-reduced-motion`.
 
 ## Architecture & Safety Invariants
 
 - SQLite is authoritative. Browser storage may contain appearance, device layout, scroll/filter state, and device-only images, but never ledger copies or amount/note drafts.
-- `localDate` is the occurrence date; `createdAt` is recording time. Period boundaries, “today,” and relative dates must use `LedgerClock` from `/api/v1/settings`, not the browser timezone.
+- `localDate` is the occurrence date; `createdAt` is recording time. Period boundaries, “today,” and relative dates must use `LedgerClock` from `/api/v1/settings`, not the browser timezone. On the server every service reads the timezone live from the shared config (a getter, never a copied string), so a timezone change applies to all of them at once without a restart.
 - Matters are statistically separate from the ledger. Only an explicit `LedgerLink` may create or reference a transaction; that transaction and the matter never synchronize afterward. CNY loan links must match amount and kind, while USD subscription links represent the actual CNY charge.
 - Funds tracking is opt-in. Never backfill or require accounts for records before `funds.started_on`; post-activation effective income/expense records that are not baseline require an active CNY account, or a USD/USDT account plus the actual foreign `accountAmount`.
 - Activation snapshots every existing transaction into `funds_baseline_transactions`. Baseline records stay without accounts, stay out of account movements, and must not appear as missing-account findings. Never assign an account to a baseline record without explicit user confirmation. Health still uses `localDate >= startedOn`, but only together with the baseline exclusion.

@@ -105,6 +105,8 @@ npm start          # 打开 http://127.0.0.1:8788
 ```bash
 npm test             # Vitest：金额、时区、资金、事项、MCP、界面与可访问性
 npm run typecheck    # 浏览器与服务端两套 TypeScript 检查
+npm run format       # 用 Prettier 统一格式（format:check 只检查）
+npm run check        # 格式检查 + 类型检查 + 测试，一条命令跑完
 npm run build        # 字体 → 类型检查 → Vite 构建 → esbuild 打包服务端
 ```
 
@@ -118,13 +120,13 @@ npm.cmd run backup:verify-restore
 | 目录 | 内容 |
 | --- | --- |
 | `src/` | React PWA（页面、组件、样式），手机和电脑共用 |
-| `server/` | Express API、MCP、资金、事项、预算、体检、备份与 OpenClaw 提醒 |
-| `shared/` | API、MCP 和前端共用的 Zod 校验与类型 |
-| `db/` | SQLite 迁移（当前版本 12） |
+| `server/` | 领域服务（资金、事项、预算、体检、备份、OpenClaw 提醒），REST 路由在 `server/routes/`，MCP 工具在 `server/mcp/` |
+| `shared/` | API、MCP 和前端共用的 Zod 校验、类型与纯规则 |
+| `db/` | SQLite 迁移（当前版本 12）和由测试校验的结构参考 |
 | `tests/` | 每个测试都使用独立的临时数据库，不会碰正式账本 |
 | `scripts/` | 启动、自启动、快照、恢复和授权脚本 |
 | `deploy/` | Cloudflare 与 OpenClaw 的无密钥配置模板 |
 
-代码约定、领域规则和安全约束见 [AGENTS.md](AGENTS.md)。版本号只在 `package.json` 中维护：修复递增补丁版本，向后兼容的新功能递增次版本。Logo 规范见 [品牌指南](docs/BRAND.md)，暂缓的方向（账单导入、余额同步等）见 [ROADMAP](ROADMAP.md)。
+想改代码请先看 [参与贡献](CONTRIBUTING.md)；代码约定、领域规则和安全约束见 [AGENTS.md](AGENTS.md)。版本号只在 `package.json` 中维护：修复递增补丁版本，向后兼容的新功能递增次版本。Logo 规范见 [品牌指南](docs/BRAND.md)，暂缓的方向（账单导入、余额同步等）见 [ROADMAP](ROADMAP.md)。
 
 `.env`、正式数据库、备份、日志和构建产物都不进入版本控制。
