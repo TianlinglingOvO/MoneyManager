@@ -35,6 +35,7 @@ import {
   subscriptionPaymentInputSchema,
   subscriptionPaymentPatchSchema
 } from "../shared/schemas";
+import { addBillingPeriod } from "../shared/billing";
 import type { FundsService } from "./funds";
 import { ConflictError, NotFoundError } from "./errors";
 import { minorToDecimal, toCsv } from "./csv";
@@ -158,30 +159,6 @@ interface PaymentRow {
   created_at: string;
   updated_at: string;
   deleted_at: string | null;
-}
-
-function daysInMonth(year: number, monthIndex: number): number {
-  return new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
-}
-
-function addBillingPeriod(
-  date: string,
-  cycle: "month" | "year" | "custom",
-  customDays: number | null,
-  anchorDay: number
-): string {
-  const [year, month, day] = date.split("-").map(Number);
-  if (cycle === "custom") {
-    const next = new Date(Date.UTC(year, month - 1, day));
-    next.setUTCDate(next.getUTCDate() + (customDays ?? 1));
-    return next.toISOString().slice(0, 10);
-  }
-  const monthOffset = cycle === "year" ? 12 : 1;
-  const targetMonth = month - 1 + monthOffset;
-  const targetYear = year + Math.floor(targetMonth / 12);
-  const targetMonthIndex = ((targetMonth % 12) + 12) % 12;
-  const targetDay = Math.min(anchorDay, daysInMonth(targetYear, targetMonthIndex));
-  return `${targetYear.toString().padStart(4, "0")}-${(targetMonthIndex + 1).toString().padStart(2, "0")}-${targetDay.toString().padStart(2, "0")}`;
 }
 
 function mapLink(
@@ -1886,5 +1863,3 @@ export class MattersRepository {
     return matterDeleteSchema.parse(raw ?? {});
   }
 }
-
-export { addBillingPeriod };

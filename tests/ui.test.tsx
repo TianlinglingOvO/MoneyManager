@@ -322,14 +322,12 @@ describe("OpenClaw 操作中心", () => {
       credentialsExposed: false,
       updatedAt: "2026-08-12T00:00:00.000Z"
     });
-    const update = vi
-      .spyOn(api, "updateOpenClawSettings")
-      .mockResolvedValue({
-        mode: "direct",
-        directCapabilities: [],
-        credentialsExposed: false,
-        updatedAt: "2026-08-12T00:01:00.000Z"
-      });
+    const update = vi.spyOn(api, "updateOpenClawSettings").mockResolvedValue({
+      mode: "direct",
+      directCapabilities: [],
+      credentialsExposed: false,
+      updatedAt: "2026-08-12T00:01:00.000Z"
+    });
     renderWithProviders(<ProposalsPage />);
 
     const enable = await screen.findByRole("button", { name: "开启直接接管" });

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import request from "supertest";
 import { createApp } from "../server/app";
-import { addBillingPeriod } from "../server/matters";
+import { addBillingPeriod } from "../shared/billing";
 import { createTestContext, expenseCategory, incomeCategory, type TestContext, transactionInput } from "./helpers";
 
 describe("财务事项 API", () => {

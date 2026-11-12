@@ -125,11 +125,9 @@ function handleError(error: unknown, request: Request, response: Response, _next
     return;
   }
   if (error instanceof ZodError) {
-    response
-      .status(400)
-      .json({
-        error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message ?? "输入内容有误", issues: error.issues }
-      });
+    response.status(400).json({
+      error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message ?? "输入内容有误", issues: error.issues }
+    });
     return;
   }
   if (error instanceof AppError) {

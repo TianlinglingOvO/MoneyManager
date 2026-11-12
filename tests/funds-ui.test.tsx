@@ -279,22 +279,20 @@ describe("资金页面", () => {
     vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
     vi.spyOn(api, "transfers").mockResolvedValue([]);
     const update = vi.spyOn(api, "updateAccount").mockResolvedValue({ ...empty, name: "微信钱包" });
-    const adjust = vi
-      .spyOn(api, "adjustAccount")
-      .mockResolvedValue({
-        id: "99999999-9999-4999-8999-999999999999",
-        accountId: empty.id,
-        accountName: empty.name,
-        currency: "CNY",
-        targetBalanceMinor: -1_250,
-        deltaMinor: -1_250,
-        localDate: "2026-08-29",
-        balanceBeforeMinor: 0,
-        note: null,
-        createdAt: "2026-08-29T00:00:00.000Z",
-        canUndo: true,
-        updatedAt: "2026-08-29T00:00:00.000Z"
-      });
+    const adjust = vi.spyOn(api, "adjustAccount").mockResolvedValue({
+      id: "99999999-9999-4999-8999-999999999999",
+      accountId: empty.id,
+      accountName: empty.name,
+      currency: "CNY",
+      targetBalanceMinor: -1_250,
+      deltaMinor: -1_250,
+      localDate: "2026-08-29",
+      balanceBeforeMinor: 0,
+      note: null,
+      createdAt: "2026-08-29T00:00:00.000Z",
+      canUndo: true,
+      updatedAt: "2026-08-29T00:00:00.000Z"
+    });
     renderPage();
 
     fireEvent.click(await screen.findByRole("button", { name: "编辑 微信" }));

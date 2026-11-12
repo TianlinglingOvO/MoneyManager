@@ -437,14 +437,12 @@ describe("财务事项页面", () => {
       page: 1,
       pageSize: 100
     });
-    const update = vi
-      .spyOn(api, "updateSubscription")
-      .mockImplementation(async (id, input) => ({
-        ...subscription,
-        id,
-        status: (input as { status: Subscription["status"] }).status,
-        updatedAt: "2026-08-02T00:00:00.000Z"
-      }));
+    const update = vi.spyOn(api, "updateSubscription").mockImplementation(async (id, input) => ({
+      ...subscription,
+      id,
+      status: (input as { status: Subscription["status"] }).status,
+      updatedAt: "2026-08-02T00:00:00.000Z"
+    }));
     const notify = vi.fn<Notify>();
     renderPage("/matters?tab=subscriptions", notify);
 
