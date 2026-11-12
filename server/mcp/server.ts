@@ -21,7 +21,14 @@ export function createLedgerMcpServer(
   registerLedgerTools(server, repository, config, services);
   if (services) {
     registerDirectTools(server, repository, config, services);
-    if (services.matters) registerMatterTools(server, repository, services.openclaw, services.matters, services.funds);
+    if (services.matters) {
+      registerMatterTools(server, {
+        repository,
+        openclaw: services.openclaw,
+        matters: services.matters,
+        funds: services.funds
+      });
+    }
   }
   return server;
 }
