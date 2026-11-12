@@ -4,7 +4,7 @@ import { ChevronDown, Plus, Trash2 } from "lucide-react";
 import type { Category, MonthlyBudget, MonthlyBudgetInput } from "@shared/types";
 import { api } from "../api";
 import { useToast } from "../toast-context";
-import { money, parseAmountMinor } from "../utils";
+import { amountInputValue, money, parseAmountMinor } from "../utils";
 import { BottomSheet, type BottomSheetHandle } from "./BottomSheet";
 
 interface BudgetSheetProps {
@@ -21,7 +21,7 @@ function monthLabel(month: string): string {
 }
 
 function formatAmountInput(minor: number | null | undefined): string {
-  return typeof minor === "number" ? (minor / 100).toFixed(2) : "";
+  return typeof minor === "number" ? amountInputValue(minor) : "";
 }
 
 function draftSignature(totalValue: string, categoryValues: Record<string, string>): string {

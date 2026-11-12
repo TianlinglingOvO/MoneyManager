@@ -52,6 +52,18 @@ export function parseSignedAmountMinor(value: string): number | null {
   return match[1] && minor !== 0 ? -minor : minor;
 }
 
+/** The text an amount field starts with when editing an existing value, e.g. 1234 → "12.34". */
+export function amountInputValue(amountMinor: number): string {
+  return (amountMinor / 100).toFixed(2);
+}
+
+/** True for a real calendar date written as YYYY-MM-DD; used to validate dates taken from the URL. */
+export function isLocalDate(value: string | null): value is string {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T12:00:00`);
+  return !Number.isNaN(date.getTime()) && format(date, "yyyy-MM-dd") === value;
+}
+
 /** Browser-clock date. Only a fallback before the ledger clock loads; use `useLedgerClock().today` everywhere else. */
 export function todayKey(): string {
   const now = new Date();

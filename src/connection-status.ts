@@ -39,7 +39,3 @@ export function clearConnectionIssue(): void {
   currentIssue = null;
   emit();
 }
-
-export function isConnectionIssueCode(code: string): code is ConnectionIssueCode {
-  return ["AUTH_EXPIRED", "FORBIDDEN", "OFFLINE", "SERVICE_UNAVAILABLE", "INVALID_RESPONSE"].includes(code);
-}

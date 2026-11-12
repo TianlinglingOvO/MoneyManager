@@ -9,7 +9,7 @@ import { AccountPicker, formatAccountBalance } from "./AccountPicker";
 import { useLedgerClock } from "../ledger-clock";
 import { motionDurations, useReducedMotion } from "../motion";
 import { offerUndo, useToast } from "../toast-context";
-import { money, parseAmountMinor } from "../utils";
+import { amountInputValue, money, parseAmountMinor } from "../utils";
 
 interface QuickEntryProps {
   open: boolean;
@@ -214,12 +214,12 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     }
 
     setKind(draft?.kind ?? "expense");
-    setAmount(draft ? (draft.amountMinor / 100).toFixed(2) : "");
+    setAmount(draft ? amountInputValue(draft.amountMinor) : "");
     setCategoryId(draft?.categoryId ?? "");
     setDate(draft?.localDate ?? today);
     setNote(draft?.note ?? "");
     setAccountId(draft?.accountId ?? "");
-    setAccountAmount(draft?.accountAmountMinor ? (draft.accountAmountMinor / 100).toFixed(2) : "");
+    setAccountAmount(draft?.accountAmountMinor ? amountInputValue(draft.accountAmountMinor) : "");
     // An existing account choice is deliberate; a new entry follows the default account of its kind until the user picks one.
     accountTouched.current = Boolean(draft?.accountId);
     setRefundPanel(null);
@@ -228,11 +228,11 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     setSaved(false);
     initialDraft.current = {
       kind: draft?.kind ?? "expense",
-      amount: draft ? (draft.amountMinor / 100).toFixed(2) : "",
+      amount: draft ? amountInputValue(draft.amountMinor) : "",
       categoryId: draft?.categoryId ?? "",
       date: draft?.localDate ?? today,
       accountId: draft?.accountId ?? "",
-      accountAmount: draft?.accountAmountMinor ? (draft.accountAmountMinor / 100).toFixed(2) : "",
+      accountAmount: draft?.accountAmountMinor ? amountInputValue(draft.accountAmountMinor) : "",
       note: draft?.note ?? ""
     };
   }, [open, proposal, proposalTarget.data, today, transaction]);

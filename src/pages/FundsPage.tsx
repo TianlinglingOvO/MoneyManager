@@ -6,7 +6,6 @@ import {
   ArrowUpRight,
   Archive,
   ArchiveRestore,
-  Check,
   ChevronDown,
   LoaderCircle,
   Pencil,
@@ -14,49 +13,28 @@ import {
   RefreshCcw,
   Trash2,
   Undo2,
-  WalletCards,
   X
 } from "lucide-react";
 import { format } from "date-fns";
 import { useNavigate } from "react-router-dom";
-import type { Account, AccountAdjustment, AccountCurrency, AccountMovement, Transfer } from "@shared/types";
+import type { Account, AccountAdjustment, AccountMovement, Transfer } from "@shared/types";
 import { api } from "../api";
-import { AccountPicker, formatAccountBalance } from "../components/AccountPicker";
-import { BottomSheet } from "../components/BottomSheet";
+import { formatAccountBalance } from "../components/AccountPicker";
 import { ConfirmSheet } from "../components/ConfirmSheet";
 import { DangerConfirmDialog } from "../components/DangerConfirmDialog";
 import { MoneyValue } from "../components/MoneyValue";
 import { useEntry } from "../entry-context";
-import { useDirtyCheck } from "../form-state";
 import { useLedgerClock } from "../ledger-clock";
 import { useReducedMotion } from "../motion";
-import { money, parseAmountMinor, parseSignedAmountMinor } from "../utils";
+import { money } from "../utils";
+import { ActivationPanel } from "./funds/ActivationPanel";
+import { AccountForm, AdjustmentForm, TransferForm } from "./funds/FundsForms";
 
 type FundsSheet =
   | { type: "account"; account?: Account }
   | { type: "transfer"; transfer?: Transfer }
   | { type: "adjust"; account?: Account }
   | null;
-
-const accountCurrencies: Array<{ value: AccountCurrency; label: string }> = [
-  { value: "CNY", label: "CNY 人民币" }, { value: "USD", label: "USD 美元" }, { value: "USDT", label: "USDT 泰达币" }
-];
-const presets: Array<{ name: string; icon: string; currency: AccountCurrency }> = [
-  { name: "微信", icon: "微", currency: "CNY" },
-  { name: "支付宝", icon: "支", currency: "CNY" },
-  { name: "建设银行", icon: "建", currency: "CNY" },
-  { name: "招商银行", icon: "招", currency: "CNY" }
-];
-
-/** Positive amounts: transfers and fees. */
-function cents(value: string): number | null {
-  return parseAmountMinor(value);
-}
-
-/** Account balances may be zero or negative (an emptied wallet, an overdrawn card). */
-function balanceCents(value: string): number | null {
-  return parseSignedAmountMinor(value);
-}
 
 const movementSourceLabels: Record<AccountMovement["sourceType"], string> = {
   transaction: "账目",
@@ -71,204 +49,6 @@ const movementRevisionLabels: Partial<Record<NonNullable<AccountMovement["revisi
   reversal: "冲销",
   restore: "恢复"
 };
-
-function ActivationPanel() {
-  const queryClient = useQueryClient();
-  const [accounts, setAccounts] = useState(() => presets.map((item) => ({ ...item, balance: "" })));
-  const [expenseName, setExpenseName] = useState("微信");
-  const [incomeName, setIncomeName] = useState("微信");
-  const [error, setError] = useState("");
-  const activate = useMutation({
-    mutationFn: () => {
-      const invalid = accounts.find((item) => item.balance.trim() && balanceCents(item.balance) === null);
-      if (invalid) throw new Error(`“${invalid.name || "账户"}”的余额格式不正确，最多保留两位小数`);
-      const input = accounts.map((item) => ({
-        name: item.name.trim(),
-        icon: item.icon.trim() || "账",
-        currency: item.currency,
-        // An empty balance means zero; negative balances (an overdrawn card) are kept as entered.
-        openingBalanceMinor: item.balance.trim() ? balanceCents(item.balance) ?? 0 : 0,
-        aliases: []
-      }));
-      if (input.some((item) => !item.name)) throw new Error("账户名称不能为空");
-      if (!input.some((item) => item.currency === "CNY")) throw new Error("至少需要一个人民币账户作为默认收支账户");
-      if (!input.some((item) => item.currency === "CNY" && item.name === expenseName) || !input.some((item) => item.currency === "CNY" && item.name === incomeName)) {
-        throw new Error("请选择有效的默认账户");
-      }
-      return api.activateFunds({
-        accounts: input,
-        defaultExpenseAccountName: expenseName,
-        defaultIncomeAccountName: incomeName,
-        defaultFeeCategoryId: null
-      });
-    },
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["funds"] });
-      await queryClient.invalidateQueries({ queryKey: ["accounts"] });
-    },
-    onError: (reason) => setError(reason instanceof Error ? reason.message : "启用失败")
-  });
-
-  const update = (index: number, key: "name" | "icon" | "currency" | "balance", value: string) => {
-    setAccounts((items) => items.map((item, itemIndex) => itemIndex === index ? { ...item, [key]: value } : item));
-  };
-  const remove = (index: number) => {
-    setAccounts((items) => {
-      if (items.length === 1) return items;
-      const removed = items[index]!;
-      const next = items.filter((_, itemIndex) => itemIndex !== index);
-      if (expenseName === removed.name) setExpenseName(next[0]!.name);
-      if (incomeName === removed.name) setIncomeName(next[0]!.name);
-      return next;
-    });
-  };
-
-  return <section className="funds-activation content-card">
-    <div className="funds-activation__intro">
-      <span className="funds-hero-icon"><WalletCards size={24} /></span>
-      <div><h2>开始资金追踪</h2><p>填写每个账户现在真实可用的原币余额。启用前的旧账不会被追溯，也不会改变这些余额。</p></div>
-    </div>
-    <div className="funds-activation__accounts">
-      {accounts.map((account, index) => <div className="funds-activation-row" key={index}>
-        <input className="account-icon-input" aria-label={`第 ${index + 1} 个账户图标`} value={account.icon} maxLength={8} onChange={(event) => update(index, "icon", event.target.value)} />
-        <input aria-label={`第 ${index + 1} 个账户名称`} value={account.name} onChange={(event) => update(index, "name", event.target.value)} />
-        <label className="funds-currency-field"><span>币种</span><select aria-label={`第 ${index + 1} 个账户币种`} value={account.currency} onChange={(event) => update(index, "currency", event.target.value)}>{accountCurrencies.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-        <label><span>当前余额</span><input inputMode="decimal" value={account.balance} placeholder="0.00" onChange={(event) => update(index, "balance", event.target.value.replace(/[^\d.-]/g, ""))} /></label>
-        <button className="icon-button danger-icon" type="button" aria-label={`删除 ${account.name || "账户"}`} onClick={() => remove(index)} disabled={accounts.length === 1}><Trash2 size={16} /></button>
-      </div>)}
-    </div>
-    <button className="secondary-button" type="button" onClick={() => setAccounts((items) => [...items, { name: "", icon: "账", currency: "CNY", balance: "" }])}><Plus size={16} />增加账户</button>
-    <div className="funds-defaults">
-      <label><span>默认支出账户</span><select value={expenseName} onChange={(event) => setExpenseName(event.target.value)}>{accounts.filter((item) => item.currency === "CNY" && item.name.trim()).map((item, index) => <option key={index} value={item.name}>{item.name}</option>)}</select></label>
-      <label><span>默认收入账户</span><select value={incomeName} onChange={(event) => setIncomeName(event.target.value)}>{accounts.filter((item) => item.currency === "CNY" && item.name.trim()).map((item, index) => <option key={index} value={item.name}>{item.name}</option>)}</select></label>
-    </div>
-    {error && <p className="form-error" role="alert">{error}</p>}
-    <button className="primary-button funds-activate-button" type="button" disabled={activate.isPending} onClick={() => activate.mutate()}>
-      {activate.isPending ? <LoaderCircle className="spin" size={18} /> : <Check size={18} />}确认启用
-    </button>
-  </section>;
-}
-
-function AccountForm({ account, today, isDefault, onClose }: { account?: Account; today: string; isDefault: boolean; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [name, setName] = useState(account?.name ?? "");
-  const [icon, setIcon] = useState(account?.icon ?? "账");
-  const [currency, setCurrency] = useState<AccountCurrency>(account?.currency ?? "CNY");
-  const initialBalanceMinor = account ? (account.isUnused ? account.openingBalanceMinor : account.balanceMinor) : 0;
-  const [balance, setBalance] = useState(account ? (initialBalanceMinor / 100).toFixed(2) : "");
-  const [balanceDate, setBalanceDate] = useState(today);
-  const [balanceNote, setBalanceNote] = useState("");
-  const [aliases, setAliases] = useState(account?.aliases.join("、") ?? "");
-  const [error, setError] = useState("");
-  const parsedBalanceMinor = balanceCents(balance);
-  const balanceChanged = account ? !account.isArchived && parsedBalanceMinor !== null && parsedBalanceMinor !== initialBalanceMinor : false;
-  const canEditCurrency = !account || (!account.isArchived && account.isUnused && !isDefault);
-  const currencyReason = account?.isArchived ? "请先恢复账户，再修改币种或余额。" : isDefault ? "默认收支账户不能更换币种。" : "已有资金流水或业务引用的账户不能更换币种。";
-  const isDirty = name !== (account?.name ?? "")
-    || icon !== (account?.icon ?? "账")
-    || currency !== (account?.currency ?? "CNY")
-    || aliases !== (account?.aliases.join("、") ?? "")
-    || (account ? balanceChanged : balance !== "")
-    || Boolean(account && !account.isUnused && balanceChanged && (balanceDate !== today || balanceNote.trim()));
-  const save = useMutation({
-    mutationFn: () => {
-      if (!name.trim()) throw new Error("账户名称不能为空");
-      if (parsedBalanceMinor === null) throw new Error(account && !account.isUnused ? "请输入当前余额，可以是 0 或负数" : "请输入初始余额，可以是 0 或负数");
-      const normalizedAliases = aliases.split(/[、,，]/).map((item) => item.trim()).filter(Boolean);
-      if (!account) return api.createAccount({ name, icon, currency, openingBalanceMinor: parsedBalanceMinor, aliases: normalizedAliases });
-      return api.updateAccount(account.id, {
-        name, icon, ...(canEditCurrency ? { currency } : {}), aliases: normalizedAliases, expectedUpdatedAt: account.updatedAt,
-        ...(balanceChanged ? { balanceChange: { targetBalanceMinor: parsedBalanceMinor, localDate: account.isUnused ? today : balanceDate, note: account.isUnused ? null : balanceNote.trim() || null, requestId: crypto.randomUUID() } } : {})
-      });
-    },
-    onSuccess: () => { void Promise.all([queryClient.invalidateQueries({ queryKey: ["funds"] }), queryClient.invalidateQueries({ queryKey: ["accounts"] }), queryClient.invalidateQueries({ queryKey: ["insights"] })]); onClose(); },
-    onError: (reason) => setError(reason instanceof Error ? reason.message : "保存失败")
-  });
-  return <BottomSheet open title={account ? "编辑资金账户" : "新增资金账户"} closeLabel="关闭账户编辑" onClose={onClose} dirty={isDirty} discardDescription="当前账户修改尚未保存，关闭后会丢失。" busy={save.isPending} className="funds-sheet" footer={<button className="primary-button" type="submit" form="account-form" disabled={save.isPending}>{save.isPending ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}保存账户</button>}>
-    <form id="account-form" className="matter-form" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
-      <div className="matter-form-grid"><label className="matter-field"><span>图标</span><input value={icon} maxLength={8} onChange={(event) => setIcon(event.target.value)} /></label><label className="matter-field"><span>账户名称</span><input autoFocus required value={name} onChange={(event) => setName(event.target.value)} /></label></div>
-      <label className="matter-field"><span>币种 <small id="account-currency-help">{canEditCurrency ? "只更改资金单位，不会换算数值" : currencyReason}</small></span><select value={currency} disabled={!canEditCurrency} aria-describedby="account-currency-help" onChange={(event) => setCurrency(event.target.value as AccountCurrency)}>{accountCurrencies.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}</select></label>
-      <label className="matter-field"><span>{account?.isUnused || !account ? "初始余额" : "当前余额"} <small>{account?.isUnused ? "未使用账户会直接修改初始余额" : account ? "修改后将自动生成余额校准" : "可填写负数"}</small></span><input inputMode="decimal" value={balance} disabled={account?.isArchived} aria-describedby={account?.isArchived ? "account-currency-help" : undefined} onChange={(event) => setBalance(event.target.value.replace(/[^\d.-]/g, ""))} placeholder="0.00" /></label>
-      {account && !account.isUnused && balanceChanged && <div className="funds-balance-change-fields"><p className="matter-form-intro">保存后会追加一条余额校准记录，不会计入收入、支出或最近资金流水。</p><div className="matter-form-grid"><label className="matter-field"><span>校准日期</span><input type="date" value={balanceDate} onChange={(event) => setBalanceDate(event.target.value)} /></label><label className="matter-field"><span>说明 <small>选填</small></span><input value={balanceNote} onChange={(event) => setBalanceNote(event.target.value)} placeholder="例如：对照银行余额" /></label></div></div>}
-      <label className="matter-field"><span>别名 <small>用顿号分隔，供 OpenClaw 精确识别</small></span><input value={aliases} onChange={(event) => setAliases(event.target.value)} placeholder="例如：微信钱包、零钱" /></label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-    </form>
-  </BottomSheet>;
-}
-
-function TransferForm({ accounts, transfer, today, onClose }: { accounts: Account[]; transfer?: Transfer; today: string; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [fromId, setFromId] = useState(transfer?.fromAccountId ?? accounts[0]?.id ?? "");
-  const [toId, setToId] = useState(transfer?.toAccountId ?? accounts[1]?.id ?? accounts[0]?.id ?? "");
-  const [debited, setDebited] = useState(transfer ? (transfer.debitedMinor / 100).toFixed(2) : "");
-  const [credited, setCredited] = useState(transfer ? (transfer.creditedMinor / 100).toFixed(2) : "");
-  const [date, setDate] = useState(transfer?.localDate ?? today);
-  const [categoryId, setCategoryId] = useState("");
-  const [note, setNote] = useState(transfer?.note ?? "");
-  const [error, setError] = useState("");
-  const expenseCategories = useQuery({ queryKey: ["categories", "expense", false], queryFn: () => api.categories("expense", false) });
-  const fromAccount = accounts.find((account) => account.id === fromId);
-  const toAccount = accounts.find((account) => account.id === toId);
-  const isCnyTransfer = fromAccount?.currency === "CNY" && toAccount?.currency === "CNY";
-  const transferCurrency = fromAccount?.currency ?? toAccount?.currency ?? "CNY";
-  const feeMinor = isCnyTransfer ? Math.max(0, (cents(debited) ?? 0) - (cents(credited) ?? 0)) : 0;
-  const save = useMutation({
-    mutationFn: () => {
-      const debitedMinor = cents(debited);
-      const creditedMinor = cents(credited);
-      if (!debitedMinor || !creditedMinor) throw new Error("请输入有效的扣款和到账金额");
-      if (fromId === toId) throw new Error("转出和转入账户不能相同");
-      if (!fromAccount || !toAccount || fromAccount.currency !== toAccount.currency) throw new Error("转账仅支持相同币种的账户");
-      if (fromAccount.currency !== "CNY" && debitedMinor !== creditedMinor) throw new Error("外币转账不记录手续费，扣款和到账金额必须一致");
-      if (debitedMinor < creditedMinor) throw new Error("到账金额不能大于实际扣款金额");
-      if (debitedMinor > creditedMinor && !categoryId && !transfer?.feeTransactionId) throw new Error("请选择手续费支出分类");
-      const input = { fromAccountId: fromId, toAccountId: toId, debitedMinor, creditedMinor, feeCategoryId: categoryId || undefined, localDate: date, note: note.trim() || null, requestId: crypto.randomUUID() };
-      return transfer ? api.updateTransfer(transfer.id, { ...input, expectedUpdatedAt: transfer.updatedAt }) : api.createTransfer(input);
-    },
-    onSuccess: () => { void queryClient.invalidateQueries({ queryKey: ["funds"] }); void queryClient.invalidateQueries({ queryKey: ["transactions"] }); onClose(); },
-    onError: (reason) => setError(reason instanceof Error ? reason.message : "保存失败")
-  });
-  const dirty = useDirtyCheck({ fromId, toId, debited, credited, date, categoryId, note });
-  return <BottomSheet open title={transfer ? "编辑转账" : "记录转账"} closeLabel="关闭转账" onClose={onClose} dirty={dirty} discardDescription="这笔转账还没有保存，关闭后会丢失。" busy={save.isPending} className="funds-sheet" footer={<button className="primary-button" type="submit" form="transfer-form" disabled={save.isPending}>{save.isPending ? <LoaderCircle className="spin" size={17} /> : <Check size={17} />}{transfer ? "保存转账" : "确认转账"}</button>}>
-    <form id="transfer-form" className="matter-form" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
-      <div className="matter-form-grid"><AccountPicker accounts={accounts} value={fromId} onChange={setFromId} label="转出账户" required /><AccountPicker accounts={accounts.filter((account) => !fromAccount || account.currency === fromAccount.currency)} value={toId} onChange={setToId} label="转入账户" emptyLabel="选择同币种账户" required /></div>
-      <div className="matter-form-grid"><label className="matter-field"><span>实际扣款（{transferCurrency}）</span><input autoFocus inputMode="decimal" value={debited} onChange={(event) => setDebited(event.target.value.replace(/[^\d.]/g, ""))} /></label><label className="matter-field"><span>实际到账（{toAccount?.currency ?? transferCurrency}）</span><input inputMode="decimal" value={credited} onChange={(event) => setCredited(event.target.value.replace(/[^\d.]/g, ""))} /></label></div>
-      {fromAccount && toAccount && fromAccount.currency !== toAccount.currency ? <p className="form-error" role="alert">请选择两个相同币种的账户。</p> : fromAccount?.currency !== "CNY" ? <p className="matter-form-intro">外币转账按原币等额记录，不产生人民币手续费账目。</p> : null}
-      {feeMinor > 0 && <label className="matter-field"><span>手续费分类 <small>{money(feeMinor)}</small></span><select value={categoryId} onChange={(event) => setCategoryId(event.target.value)}><option value="">请选择</option>{expenseCategories.data?.map((category) => <option key={category.id} value={category.id}>{category.icon} {category.name}</option>)}</select></label>}
-      <div className="matter-form-grid"><label className="matter-field"><span>发生日期</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label><label className="matter-field"><span>备注 <small>选填</small></span><input value={note} onChange={(event) => setNote(event.target.value)} /></label></div>
-      {error && <p className="form-error" role="alert">{error}</p>}
-    </form>
-  </BottomSheet>;
-}
-
-function AdjustmentForm({ accounts, account, today, onClose }: { accounts: Account[]; account?: Account; today: string; onClose: () => void }) {
-  const queryClient = useQueryClient();
-  const [accountId, setAccountId] = useState(account?.id ?? accounts[0]?.id ?? "");
-  const [balance, setBalance] = useState(account ? (account.balanceMinor / 100).toFixed(2) : "");
-  const selectedAccount = accounts.find((item) => item.id === accountId);
-  const [date, setDate] = useState(today);
-  const [note, setNote] = useState("");
-  const [error, setError] = useState("");
-  const save = useMutation({
-    mutationFn: () => {
-      const targetBalanceMinor = balanceCents(balance);
-      if (targetBalanceMinor === null) throw new Error("请输入实际余额，可以是 0 或负数");
-      return api.adjustAccount({ accountId, targetBalanceMinor, localDate: date, note: note.trim() || null, requestId: crypto.randomUUID() });
-    },
-    onSuccess: () => { void Promise.all([queryClient.invalidateQueries({ queryKey: ["funds"] }), queryClient.invalidateQueries({ queryKey: ["accounts"] }), queryClient.invalidateQueries({ queryKey: ["insights"] })]); onClose(); },
-    onError: (reason) => setError(reason instanceof Error ? reason.message : "校准失败")
-  });
-  const dirty = useDirtyCheck({ accountId, balance, date, note });
-  return <BottomSheet open title="校准账户余额" closeLabel="关闭余额校准" onClose={onClose} dirty={dirty} discardDescription="这次余额校准还没有保存，关闭后会丢失。" busy={save.isPending} className="funds-sheet" footer={<button className="primary-button" type="submit" form="adjustment-form" disabled={save.isPending}><RefreshCcw size={17} />保存校准</button>}>
-    <form id="adjustment-form" className="matter-form" onSubmit={(event) => { event.preventDefault(); save.mutate(); }}>
-      <p className="matter-form-intro">只追加一笔差额流水，不会把差额算成收入或支出。</p>
-      <AccountPicker accounts={accounts} value={accountId} onChange={(value) => { setAccountId(value); const next = accounts.find((item) => item.id === value); setBalance(next ? (next.balanceMinor / 100).toFixed(2) : ""); }} label="账户" required />
-      <div className="matter-form-grid"><label className="matter-field"><span>现实余额（{selectedAccount?.currency ?? "CNY"}）</span><input inputMode="decimal" value={balance} onChange={(event) => setBalance(event.target.value.replace(/[^\d.-]/g, ""))} /></label><label className="matter-field"><span>校准日期</span><input type="date" value={date} onChange={(event) => setDate(event.target.value)} /></label></div>
-      <label className="matter-field"><span>说明 <small>选填</small></span><input value={note} onChange={(event) => setNote(event.target.value)} placeholder="例如：对照银行余额" /></label>
-      {error && <p className="form-error" role="alert">{error}</p>}
-    </form>
-  </BottomSheet>;
-}
 
 export function FundsPage() {
   const queryClient = useQueryClient();
@@ -426,7 +206,6 @@ export function FundsPage() {
         return <div className={`funds-transfer-row ${transfer.deletedAt ? "is-deleted" : ""}`} key={transfer.id}><div><strong>{fromAccount?.name ?? "账户"} → {toAccount?.name ?? "账户"}</strong><small>{shortDate(transfer.localDate)}{transfer.feeMinor && currency === "CNY" ? ` · 手续费 ${money(transfer.feeMinor)}` : ""}{transfer.note ? ` · ${transfer.note}` : ""}</small></div><b>{formatAccountBalance(transfer.creditedMinor, currency)}</b><button className="icon-button" type="button" aria-label={transfer.deletedAt ? "恢复转账" : "编辑转账"} onClick={() => transfer.deletedAt ? removeTransfer.mutate(transfer) : setSheet({ type: "transfer", transfer })}>{transfer.deletedAt ? <ArchiveRestore size={15} /> : <Pencil size={15} />}</button>{!transfer.deletedAt && <button className="icon-button danger-icon" type="button" aria-label="删除转账" onClick={() => { removeTransfer.reset(); setTransferToDelete(transfer); }}><Trash2 size={15} /></button>}</div>;
       })}{transfersQuery.data?.length === 0 && <p className="muted-copy">{showDeletedTransfers ? "没有转账记录。" : "还没有转账记录。"}</p>}</div></section>
     </div>
-
 
     <section className="ledger-section funds-adjustments-section">
       <button className="funds-adjustments-toggle" type="button" aria-expanded={showAdjustments} aria-controls="funds-adjustments-panel" onClick={() => setShowAdjustments((value) => !value)}>

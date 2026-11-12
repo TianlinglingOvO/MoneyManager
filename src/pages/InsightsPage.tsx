@@ -17,7 +17,7 @@ import { budgetProgress, budgetTone, hasConfiguredBudget } from "../finance-heal
 import { useLedgerClock } from "../ledger-clock";
 import { useReducedMotion, useResolvedChartMotionToken } from "../motion";
 import { categoryDetailAriaLabel, comparisonHeadline, formatSameProgressWindow, previousAmountLabel } from "../insights-comparison";
-import { money, percentLabel } from "../utils";
+import { isLocalDate, money, percentLabel } from "../utils";
 
 const FinanceCharts = lazy(() => import("../components/FinanceCharts"));
 
@@ -37,12 +37,6 @@ function shouldPlayInitialMotion(): boolean {
   } catch {
     return true;
   }
-}
-
-function isLocalDate(value: string | null): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T12:00:00`);
-  return !Number.isNaN(date.getTime()) && format(date, "yyyy-MM-dd") === value;
 }
 
 function parseInsightState(searchParams: URLSearchParams, fallbackAnchor: string) {

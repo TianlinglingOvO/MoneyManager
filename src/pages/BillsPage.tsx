@@ -13,7 +13,7 @@ import { RecentRecordedList } from "../components/RecentRecordedList";
 import { TransactionList } from "../components/TransactionList";
 import { useEntry } from "../entry-context";
 import { useLedgerClock } from "../ledger-clock";
-import { money, monthRange, yearRange } from "../utils";
+import { isLocalDate, money, monthRange, yearRange } from "../utils";
 
 type LedgerPeriod = "month" | "year";
 type BillMode = "recent" | "ledger" | "trash";
@@ -41,12 +41,6 @@ function readBillsSession(): BillsSessionState {
   } catch {
     return {};
   }
-}
-
-function isLocalDate(value: string | null): value is string {
-  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const date = new Date(`${value}T12:00:00`);
-  return !Number.isNaN(date.getTime()) && format(date, "yyyy-MM-dd") === value;
 }
 
 function getInitialBillState(searchParams: URLSearchParams, today: string) {
