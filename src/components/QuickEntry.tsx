@@ -117,7 +117,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
   const fundsRequired = Boolean(
     funds.data?.enabled && funds.data.startedOn && date >= funds.data.startedOn && !baseline
   );
-  const availableAccounts = funds.data?.accounts ?? [];
+  const availableAccounts = useMemo(() => funds.data?.accounts ?? [], [funds.data]);
   const selectedAccount = availableAccounts.find((account) => account.id === accountId);
   const selectedCurrency = selectedAccount?.currency ?? "CNY";
   const usesForeignAccount = Boolean(selectedAccount && selectedCurrency !== "CNY");
@@ -293,7 +293,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
       { label: "昨天", value: format(subDays(todayDate, 1), "yyyy-MM-dd") },
       { label: "前天", value: format(subDays(todayDate, 2), "yyyy-MM-dd") }
     ];
-  }, [open, today]);
+  }, [today]);
 
   const changeKind = (nextKind: TransactionKind) => {
     if (nextKind === kind) return;

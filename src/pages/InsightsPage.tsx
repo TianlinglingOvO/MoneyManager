@@ -298,22 +298,22 @@ export function InsightsPage() {
       : report?.selectedComparison.state === "down"
         ? ArrowDownRight
         : Minus;
-  const ledgerPath = (categoryId?: string) => {
-    const params = new URLSearchParams({
-      view: "ledger",
-      period: grain === "year" ? "year" : "month",
-      anchor,
-      kind,
-      returnTo: `/?grain=${grain}&anchor=${anchor}&kind=${kind}${trendMode === "cumulative" ? "&trend=cumulative" : ""}`
-    });
-    if (categoryId) params.set("categoryId", categoryId);
-    return `/bills?${params.toString()}`;
-  };
-  // Stable across unrelated re-renders so the memoized donut does not re-render mid-animation; ledgerPath only reads grain, anchor, and kind.
-  const selectCategory = useCallback(
-    (categoryId: string) => navigate(ledgerPath(categoryId)),
-    [navigate, grain, anchor, kind, trendMode]
+  const ledgerPath = useCallback(
+    (categoryId?: string) => {
+      const params = new URLSearchParams({
+        view: "ledger",
+        period: grain === "year" ? "year" : "month",
+        anchor,
+        kind,
+        returnTo: `/?grain=${grain}&anchor=${anchor}&kind=${kind}${trendMode === "cumulative" ? "&trend=cumulative" : ""}`
+      });
+      if (categoryId) params.set("categoryId", categoryId);
+      return `/bills?${params.toString()}`;
+    },
+    [grain, anchor, kind, trendMode]
   );
+  // Stable across unrelated re-renders so the memoized donut does not re-render mid-animation.
+  const selectCategory = useCallback((categoryId: string) => navigate(ledgerPath(categoryId)), [navigate, ledgerPath]);
   const planningBudget = budgetQuery.data;
   const planningProgress = budgetProgress(planningBudget?.totalMinor ?? null, planningBudget?.spentMinor ?? 0);
   const planningTone = budgetTone(planningBudget?.totalMinor ?? null, planningBudget?.spentMinor ?? 0);

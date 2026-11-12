@@ -99,7 +99,10 @@ export function FundsPage() {
   const movementItems = (movementsQuery.data?.pages.flatMap((page) => page.items) ?? []).filter(
     (movement) => movement.sourceType !== "adjustment"
   );
-  const allAccounts = accountsQuery.data ?? summaryQuery.data?.accounts ?? [];
+  const allAccounts = useMemo(
+    () => accountsQuery.data ?? summaryQuery.data?.accounts ?? [],
+    [accountsQuery.data, summaryQuery.data]
+  );
   const archivedCount = allAccounts.filter((item) => item.isArchived).length;
   const accounts = showArchived ? allAccounts : allAccounts.filter((item) => !item.isArchived);
   const activeAccounts = allAccounts.filter((item) => !item.isArchived);

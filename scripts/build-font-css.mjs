@@ -61,7 +61,7 @@ for (const [key, unicodeRange] of chunks) {
     "  font-style: normal;",
     "  font-display: swap;",
     "  font-weight: 600;",
-    `  src: url(../node_modules/@fontsource/noto-serif-sc/files/noto-serif-sc-${chunk}-600-normal.woff2) format(\"woff2\");`,
+    `  src: url(../node_modules/@fontsource/noto-serif-sc/files/noto-serif-sc-${chunk}-600-normal.woff2) format("woff2");`,
     `  unicode-range: ${unicodeRange};`,
     "}"
   );

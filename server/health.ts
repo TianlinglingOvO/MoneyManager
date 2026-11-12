@@ -581,7 +581,7 @@ export class HealthService {
     }>;
     transactions.forEach((transaction) => {
       const expected = new Map<string, number>();
-      const tracked = transaction.local_date >= started.value && !Boolean(transaction.funds_baseline);
+      const tracked = transaction.local_date >= started.value && !transaction.funds_baseline;
       if (!transaction.deleted_at) {
         if (!transaction.refunded_at && tracked && transaction.account_id) {
           const amount =

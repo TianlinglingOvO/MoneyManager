@@ -71,7 +71,7 @@ export function RecentRecordedList({
           <span className={`recent-recorded-list__amount is-${transaction.kind}`}>
             {transaction.kind === "expense" ? "−" : "+"}
             {money(transaction.amountMinor)}
-            {onEdit && <span aria-hidden="true">　›</span>}
+            {onEdit && <span aria-hidden="true">{"\u3000›"}</span>}
           </span>
         </button>
       ))}

@@ -19,7 +19,8 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run typecheck && npm test",
+    "lint": "eslint .",
+    "check": "npm run format:check && npm run lint && npm run typecheck && npm test",
     "fonts:build": "node scripts/build-font-css.mjs",
     "backup:snapshot": "node scripts/create-snapshot.mjs",
     "backup:verify-restore": "node scripts/verify-restore.mjs",
@@ -45,6 +46,7 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@eslint/js": "^9.39.5",
     "@testing-library/jest-dom": "^6.9.0",
     "@testing-library/react": "^16.3.0",
     "@types/express": "^5.0.3",
@@ -58,11 +60,15 @@
     "drizzle-kit": "^0.31.0",
     "drizzle-orm": "^0.45.2",
     "esbuild": "^0.25.12",
+    "eslint": "^9.39.5",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^16.5.0",
     "jsdom": "^27.0.0",
     "prettier": "3.10.1",
     "supertest": "^7.1.0",
     "tsx": "^4.20.0",
     "typescript": "^5.9.0",
+    "typescript-eslint": "^8.72.2",
     "vite": "^7.3.8",
     "vite-plugin-pwa": "^1.1.0",
     "vitest": "^4.0.0"

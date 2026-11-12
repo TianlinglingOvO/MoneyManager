@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   check:
-    name: Format, typecheck, test, build (${{ matrix.os }})
+    name: Format, lint, typecheck, test, build (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -28,6 +28,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run format:check
+      - run: npm run lint
       - run: npm run typecheck
       # Tests build a throwaway SQLite database in a temp directory and never read .env secrets.
       - run: npm test

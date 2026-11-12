@@ -414,21 +414,21 @@ describe("轻量资金账户", () => {
       .expect(200)
       .expect("content-type", /text\/csv/);
     expect(movementsCsv.text.split("\r\n")[0]).toBe(
-      '﻿"日期","账户","变化金额（元）","来源类型","来源 ID","创建时间","币种"'
+      '\uFEFF"日期","账户","变化金额（元）","来源类型","来源 ID","创建时间","币种"'
     );
     const transfersCsv = await request(current.app)
       .get("/api/v1/transfers.csv")
       .expect(200)
       .expect("content-type", /text\/csv/);
     expect(transfersCsv.text.split("\r\n")[0]).toBe(
-      '﻿"日期","转出账户","转入账户","扣款金额（元）","到账金额（元）","手续费（元）","备注","删除时间","币种"'
+      '\uFEFF"日期","转出账户","转入账户","扣款金额（元）","到账金额（元）","手续费（元）","备注","删除时间","币种"'
     );
     const transactionsCsv = await request(current.app)
       .get("/api/v1/export.csv")
       .expect(200)
       .expect("content-type", /text\/csv/);
     expect(transactionsCsv.text.split("\r\n")[0]).toBe(
-      '﻿"日期","类型","金额（元）","分类","备注","来源","删除时间","账户币种","账本金额（CNY）","账户实际金额"'
+      '\uFEFF"日期","类型","金额（元）","分类","备注","来源","删除时间","账户币种","账本金额（CNY）","账户实际金额"'
     );
   });
   it("启用瞬间快照同日旧账为历史基线，而同日新账仍正常追踪", async () => {

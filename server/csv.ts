@@ -6,7 +6,7 @@ export function csvCell(value: unknown): string {
 
 /** Builds a CSV document. The leading BOM makes Excel read the UTF-8 Chinese headers correctly. */
 export function toCsv(rows: unknown[][]): string {
-  return `﻿${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
+  return `\uFEFF${rows.map((row) => row.map(csvCell).join(",")).join("\r\n")}`;
 }
 
 /** Integer minor units as a plain two-decimal number for spreadsheets, e.g. 1234 → "12.34". */
