@@ -1,23 +1,17 @@
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type CSSProperties,
-  type PointerEvent as ReactPointerEvent
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
-import { CalendarDays, Check, CheckCircle2, LoaderCircle, Plus, RotateCcw, Trash2, X } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Check, CheckCircle2, LoaderCircle, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import type { Proposal, Transaction, TransactionKind } from "@shared/types";
 import { api, ApiError } from "../api";
-import { AccountPicker, formatAccountBalance } from "./AccountPicker";
 import { useLedgerClock } from "../ledger-clock";
 import { motionDurations, useReducedMotion } from "../motion";
 import { offerUndo, useToast } from "../toast-context";
-import { amountInputValue, money, parseAmountMinor } from "../utils";
+import { parseAmountMinor } from "../utils";
+import { draftKey, draftValues, resolveDraft, type DraftValues } from "./entry/draft";
+import { DiscardConfirm, RefundConfirm } from "./entry/EntryConfirms";
+import { AccountFields, CategoryChoice, DateNoteFields, sanitizeAmountInput } from "./entry/EntryFields";
+import { useDragToDismiss, useFocusTrap } from "./entry/sheet-hooks";
 
 interface QuickEntryProps {
   open: boolean;
@@ -28,51 +22,12 @@ interface QuickEntryProps {
   onSaved?: (message: string) => void;
 }
 
-interface TransactionDraft {
-  kind: TransactionKind;
-  amountMinor: number;
-  categoryId: string;
-  localDate: string;
-  accountId: string | null;
-  accountAmountMinor: number | null;
-  note: string | null;
-}
-
-interface DraftValues {
-  kind: TransactionKind;
-  amount: string;
-  categoryId: string;
-  accountId: string;
-  accountAmount: string;
-  date: string;
-  note: string;
-}
-
-/** One fixed field order for both sides of the dirty comparison. */
-function draftKey(values: DraftValues): string {
-  return JSON.stringify([
-    values.kind,
-    values.amount,
-    values.categoryId,
-    values.accountId,
-    values.accountAmount,
-    values.date,
-    values.note
-  ]);
-}
-
-function asDraft(value: Record<string, unknown>): TransactionDraft {
-  return {
-    kind: value.kind as TransactionKind,
-    amountMinor: Number(value.amountMinor),
-    categoryId: String(value.categoryId),
-    localDate: String(value.localDate),
-    note: typeof value.note === "string" ? value.note : null,
-    accountId: typeof value.accountId === "string" ? value.accountId : null,
-    accountAmountMinor: typeof value.accountAmountMinor === "number" ? value.accountAmountMinor : null
-  };
-}
-
+/**
+ * The 记一笔 sheet: a new entry, an edit of an existing transaction (with soft delete and
+ * full refund), or a revision of a pending OpenClaw proposal. This file owns the form state,
+ * the save/delete/refund mutations and the close lifecycle (dirty prompt, Android back,
+ * exit animation); the field groups and confirm panels live in ./entry/.
+ */
 export function QuickEntry({ open, transaction, proposal, onClose, onConflict, onSaved }: QuickEntryProps) {
   const { today } = useLedgerClock();
   const queryClient = useQueryClient();
@@ -87,7 +42,6 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
   const [discardOpen, setDiscardOpen] = useState(false);
-  const [dragOffset, setDragOffset] = useState(0);
   const [closing, setClosing] = useState(false);
   const [refundPanel, setRefundPanel] = useState<"refund" | "undo" | null>(null);
   const [refundAccountId, setRefundAccountId] = useState("");
@@ -103,7 +57,6 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
   const dirtyRef = useRef(false);
   const savingRef = useRef(false);
   const sheetRef = useRef<HTMLElement | null>(null);
-  const dragStart = useRef<number | null>(null);
   const targetId = proposal?.action === "update" ? proposal.targetTransactionId : null;
   const proposalTarget = useQuery({
     queryKey: ["transaction", targetId],
@@ -144,6 +97,11 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     onCloseRef.current();
   }, []);
 
+  // The drag hook is created before beginClose (which resets it), so the handle reaches requestClose through a ref.
+  const requestCloseRef = useRef<() => void>(() => undefined);
+  const drag = useDragToDismiss(() => requestCloseRef.current());
+  const resetDrag = drag.reset;
+
   const beginClose = useCallback(
     (historyAlreadyPopped = false) => {
       if (closingRef.current) return;
@@ -153,12 +111,12 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
         window.history.back();
       }
       setDiscardOpen(false);
-      setDragOffset(0);
+      resetDrag();
       setClosing(true);
       if (exitCloseTimer.current !== null) window.clearTimeout(exitCloseTimer.current);
       exitCloseTimer.current = window.setTimeout(finishClose, reducedMotion ? 0 : motionDurations.dialogExit);
     },
-    [finishClose, reducedMotion]
+    [finishClose, reducedMotion, resetDrag]
   );
 
   const requestClose = useCallback(() => {
@@ -171,6 +129,10 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
   }, [beginClose, isDirty]);
 
   useEffect(() => {
+    requestCloseRef.current = requestClose;
+  }, [requestClose]);
+
+  useEffect(() => {
     if (!open) return;
     closingRef.current = false;
     setClosing(false);
@@ -178,8 +140,9 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     initialDraft.current = null;
     setSaved(false);
     setDiscardOpen(false);
-    setDragOffset(0);
+    resetDrag();
     const mobile = typeof window.matchMedia === "function" && window.matchMedia("(max-width: 900px)").matches;
+    // Android back closes the sheet (or raises the discard prompt) instead of leaving the page.
     const onPopState = () => {
       if (!historyEntryActive.current) return;
       historyEntryActive.current = false;
@@ -206,59 +169,27 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
         window.history.back();
       }
     };
-  }, [beginClose, open]);
+  }, [beginClose, open, resetDrag]);
 
   useEffect(() => {
     if (!open) return;
-    let draft: TransactionDraft | undefined;
-    if (proposal?.action === "create") {
-      draft = asDraft(proposal.payload);
-    } else if (proposal?.action === "update") {
-      if (!proposalTarget.data) return;
-      draft = asDraft({
-        kind: proposalTarget.data.kind,
-        amountMinor: proposalTarget.data.amountMinor,
-        categoryId: proposalTarget.data.categoryId,
-        localDate: proposalTarget.data.localDate,
-        note: proposalTarget.data.note,
-        accountId: proposalTarget.data.accountId,
-        accountAmountMinor: proposalTarget.data.accountAmountMinor,
-        ...proposal.payload
-      });
-    } else if (transaction) {
-      draft = {
-        kind: transaction.kind,
-        amountMinor: transaction.amountMinor,
-        categoryId: transaction.categoryId,
-        localDate: transaction.localDate,
-        note: transaction.note,
-        accountId: transaction.accountId,
-        accountAmountMinor: transaction.accountAmountMinor
-      };
-    }
-
-    setKind(draft?.kind ?? "expense");
-    setAmount(draft ? amountInputValue(draft.amountMinor) : "");
-    setCategoryId(draft?.categoryId ?? "");
-    setDate(draft?.localDate ?? today);
-    setNote(draft?.note ?? "");
-    setAccountId(draft?.accountId ?? "");
-    setAccountAmount(draft?.accountAmountMinor ? amountInputValue(draft.accountAmountMinor) : "");
+    const draft = resolveDraft(proposal, proposalTarget.data, transaction);
+    if (draft === "pending") return;
+    const values = draftValues(draft, today);
+    setKind(values.kind);
+    setAmount(values.amount);
+    setCategoryId(values.categoryId);
+    setDate(values.date);
+    setNote(values.note);
+    setAccountId(values.accountId);
+    setAccountAmount(values.accountAmount);
     // An existing account choice is deliberate; a new entry follows the default account of its kind until the user picks one.
     accountTouched.current = Boolean(draft?.accountId);
     setRefundPanel(null);
     setRefundAccountId("");
     setError("");
     setSaved(false);
-    initialDraft.current = {
-      kind: draft?.kind ?? "expense",
-      amount: draft ? amountInputValue(draft.amountMinor) : "",
-      categoryId: draft?.categoryId ?? "",
-      date: draft?.localDate ?? today,
-      accountId: draft?.accountId ?? "",
-      accountAmount: draft?.accountAmountMinor ? amountInputValue(draft.accountAmountMinor) : "",
-      note: draft?.note ?? ""
-    };
+    initialDraft.current = values;
   }, [open, proposal, proposalTarget.data, today, transaction]);
 
   useEffect(() => {
@@ -365,51 +296,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     }
   });
 
-  useEffect(() => {
-    if (!open) return;
-    const sheet = sheetRef.current;
-    if (!sheet) return;
-    const focusable = () =>
-      Array.from(
-        sheet.querySelectorAll<HTMLElement>(
-          "button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), a[href]"
-        )
-      );
-    const trapFocus = (event: KeyboardEvent) => {
-      if (event.key !== "Tab") return;
-      const items = focusable();
-      if (items.length === 0) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first.focus();
-      }
-    };
-    sheet.addEventListener("keydown", trapFocus);
-    return () => sheet.removeEventListener("keydown", trapFocus);
-  }, [open]);
-
-  const onDragStart = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    dragStart.current = event.clientY;
-    event.currentTarget.setPointerCapture(event.pointerId);
-  };
-
-  const onDragMove = (event: ReactPointerEvent<HTMLButtonElement>) => {
-    if (dragStart.current === null) return;
-    const distance = Math.max(0, event.clientY - dragStart.current);
-    setDragOffset(Math.min(170, distance * 0.82));
-  };
-
-  const onDragEnd = () => {
-    const shouldClose = dragOffset >= 92;
-    dragStart.current = null;
-    setDragOffset(0);
-    if (shouldClose) requestClose();
-  };
+  useFocusTrap(sheetRef, open);
 
   useEffect(() => {
     if (!open) return;
@@ -485,17 +372,9 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
         role="dialog"
         aria-modal="true"
         aria-labelledby="entry-title"
-        style={{ "--sheet-drag": `${dragOffset}px` } as CSSProperties}
+        style={{ "--sheet-drag": `${drag.offset}px` } as CSSProperties}
       >
-        <button
-          className="entry-sheet__handle"
-          type="button"
-          aria-label="向下拖动关闭"
-          onPointerDown={onDragStart}
-          onPointerMove={onDragMove}
-          onPointerUp={onDragEnd}
-          onPointerCancel={onDragEnd}
-        >
+        <button className="entry-sheet__handle" type="button" aria-label="向下拖动关闭" {...drag.handleProps}>
           <span />
         </button>
         <header className="entry-sheet__header">
@@ -553,133 +432,46 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
                   autoFocus
                   inputMode="decimal"
                   value={amount}
-                  onChange={(event) => setAmount(event.target.value.replace(/[^\d.]/g, ""))}
+                  onChange={(event) => setAmount(sanitizeAmountInput(event.target.value))}
                   placeholder="0.00"
                   aria-label="金额"
                 />
               </label>
 
-              <div className="field-block">
-                <div className="field-label">
-                  <span>分类</span>
-                  <small>{categories.data?.length ?? 0} 个可用</small>
-                </div>
-                <div className="category-picker">
-                  {categories.data?.map((category) => (
-                    <button
-                      type="button"
-                      key={category.id}
-                      className={categoryId === category.id ? "is-active" : ""}
-                      style={{ "--category-color": category.color } as CSSProperties}
-                      aria-pressed={categoryId === category.id}
-                      onClick={() => setCategoryId(category.id)}
-                    >
-                      <span className="category-picker__icon">{category.icon}</span>
-                      <span className="category-picker__label">{category.name}</span>
-                      {categoryId === category.id && (
-                        <Check className="category-picker__check" size={14} strokeWidth={3} aria-hidden="true" />
-                      )}
-                    </button>
-                  ))}
-                  {categories.data?.length === 0 && (
-                    <div className="category-picker__empty">
-                      <strong>还没有{kind === "expense" ? "支出" : "收入"}分类</strong>
-                      <span>先创建一个符合你习惯的分类。</span>
-                      <Link to="/categories" onClick={requestClose}>
-                        去添加分类
-                      </Link>
-                    </div>
-                  )}
-                </div>
-              </div>
+              <CategoryChoice
+                categories={categories.data}
+                kind={kind}
+                value={categoryId}
+                onChange={setCategoryId}
+                onManageCategories={requestClose}
+              />
 
               {fundsRequired && (
-                <>
-                  <AccountPicker
-                    className="entry-account-field"
-                    accounts={availableAccounts}
-                    value={accountId}
-                    onChange={(nextAccountId) => {
-                      if (nextAccountId !== accountId) setAccountAmount("");
-                      accountTouched.current = true;
-                      setAccountId(nextAccountId);
-                    }}
-                    label="资金账户"
-                    required
-                  />
-                  {usesForeignAccount && (
-                    <label className="entry-account-amount">
-                      <span>
-                        {kind === "expense" ? "实际扣款" : "实际到账"} {selectedCurrency}
-                      </span>
-                      <input
-                        required
-                        aria-label={`${kind === "expense" ? "实际扣款" : "实际到账"} ${selectedCurrency}`}
-                        inputMode="decimal"
-                        value={accountAmount}
-                        onChange={(event) => setAccountAmount(event.target.value.replace(/[^\d.]/g, ""))}
-                        placeholder="0.00"
-                      />
-                    </label>
-                  )}
-                  {usesForeignAccount && parsedMinor !== null && parsedAccountMinor !== null && selectedAccount && (
-                    <div className="entry-account-preview" aria-label="记账与账户资金预览">
-                      <span>
-                        <small>账本记录</small>
-                        <strong>{money(parsedMinor)}</strong>
-                      </span>
-                      <span>
-                        <small>{selectedAccount.name}</small>
-                        <strong>
-                          {kind === "expense" ? "−" : "+"}
-                          {formatAccountBalance(parsedAccountMinor, selectedCurrency)}
-                        </strong>
-                      </span>
-                    </div>
-                  )}
-                </>
+                <AccountFields
+                  accounts={availableAccounts}
+                  kind={kind}
+                  accountId={accountId}
+                  onAccountChange={(nextAccountId) => {
+                    if (nextAccountId !== accountId) setAccountAmount("");
+                    accountTouched.current = true;
+                    setAccountId(nextAccountId);
+                  }}
+                  accountAmount={accountAmount}
+                  onAccountAmountChange={setAccountAmount}
+                  selectedAccount={selectedAccount}
+                  selectedCurrency={selectedCurrency}
+                  ledgerAmountMinor={parsedMinor}
+                  accountAmountMinor={parsedAccountMinor}
+                />
               )}
 
-              <div className="entry-fields">
-                <div className="entry-date-control">
-                  <span className="entry-field-label">
-                    <CalendarDays size={17} />
-                    发生日期
-                  </span>
-                  <div className="entry-date-row">
-                    <div className="date-shortcuts" aria-label="常用日期">
-                      {dateShortcuts.map((item) => (
-                        <button
-                          type="button"
-                          className={date === item.value ? "is-active" : ""}
-                          key={item.value}
-                          onClick={() => setDate(item.value)}
-                        >
-                          {item.label}
-                        </button>
-                      ))}
-                    </div>
-                    <input
-                      required
-                      aria-label="自定义发生日期"
-                      type="date"
-                      value={date}
-                      onChange={(event) => setDate(event.target.value)}
-                    />
-                  </div>
-                </div>
-                <label>
-                  <span>
-                    备注 <small>选填</small>
-                  </span>
-                  <input
-                    maxLength={240}
-                    value={note}
-                    onChange={(event) => setNote(event.target.value)}
-                    placeholder="例如：和朋友吃晚饭"
-                  />
-                </label>
-              </div>
+              <DateNoteFields
+                date={date}
+                onDateChange={setDate}
+                dateShortcuts={dateShortcuts}
+                note={note}
+                onNoteChange={setNote}
+              />
             </fieldset>
 
             {error && (
@@ -771,72 +563,20 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
           </>
         )}
       </section>
-      {discardOpen && (
-        <div className="discard-confirm" role="alertdialog" aria-modal="true" aria-labelledby="discard-title">
-          <h3 id="discard-title">放弃这次修改？</h3>
-          <p>金额和备注不会保存在浏览器中，关闭后本次输入会丢失。</p>
-          <div className="confirm-action-group">
-            <button className="secondary-button" type="button" onClick={() => setDiscardOpen(false)}>
-              继续编辑
-            </button>
-            <button className="primary-button" type="button" onClick={() => beginClose()}>
-              放弃并关闭
-            </button>
-          </div>
-        </div>
-      )}
+      {discardOpen && <DiscardConfirm onKeepEditing={() => setDiscardOpen(false)} onDiscard={() => beginClose()} />}
       {refundPanel && transaction && (
-        <div
-          className="discard-confirm refund-confirm"
-          role="alertdialog"
-          aria-modal="true"
-          aria-labelledby="refund-title"
-          aria-describedby="refund-description"
-        >
-          <h3 id="refund-title">{refundPanel === "undo" ? "撤销退款？" : "确认全额退款？"}</h3>
-          <p id="refund-description">
-            {refundPanel === "undo"
-              ? `这笔 ${money(transaction.amountMinor)} 会重新计入收支和预算，并从退款账户扣回。`
-              : refundNeedsAccount
-                ? "这笔账发生在资金追踪启用前，没有资金账户。请选择退款实际到账的人民币账户；原账会保留并标记为已退款，不再计入收支和预算。"
-                : `原账会保留并标记为已退款，不再计入收支和预算；${money(transaction.amountMinor)} 会退回${transaction.account ? `「${transaction.account.name}」` : "原账户"}。`}
-          </p>
-          {refundPanel === "refund" && refundNeedsAccount && (
-            <AccountPicker
-              className="refund-confirm__account"
-              accounts={refundAccounts}
-              value={refundAccountId}
-              onChange={setRefundAccountId}
-              label="退款到账账户"
-              emptyLabel="选择人民币账户"
-              required
-            />
-          )}
-          {refund.isError && (
-            <p className="form-error" role="alert">
-              {refund.error instanceof Error ? refund.error.message : "操作失败，请稍后重试"}
-            </p>
-          )}
-          <div className="confirm-action-group">
-            <button
-              className="secondary-button"
-              type="button"
-              disabled={refund.isPending}
-              onClick={() => setRefundPanel(null)}
-            >
-              取消
-            </button>
-            <button
-              className="primary-button"
-              type="button"
-              disabled={refund.isPending || (refundPanel === "refund" && refundNeedsAccount && !refundAccountId)}
-              onClick={() => refund.mutate(refundPanel)}
-            >
-              {refund.isPending && <LoaderCircle className="spin" size={17} />}
-              {refundPanel === "undo" ? "撤销退款" : "确认全额退款"}
-            </button>
-          </div>
-        </div>
+        <RefundConfirm
+          action={refundPanel}
+          transaction={transaction}
+          needsAccount={refundNeedsAccount}
+          accounts={refundAccounts}
+          accountId={refundAccountId}
+          onAccountChange={setRefundAccountId}
+          error={refund.isError ? refund.error : null}
+          isPending={refund.isPending}
+          onCancel={() => setRefundPanel(null)}
+          onConfirm={() => refund.mutate(refundPanel)}
+        />
       )}
     </div>
   );
