@@ -14,15 +14,17 @@ All notable SMB changes are recorded here. The version in `package.json` is cano
 No behaviour, API, MCP tool, or database change in this section.
 
 - `server/app.ts` is now only the composition root. REST handlers moved to `server/routes/` (ledger, funds, budgets, matters, system), the service graph is built in `server/services.ts`, and the first-run timezone write moved from a route into `server/settings.ts`.
-- `server/mcp.ts` (about 1,700 lines) became `server/mcp/`, with one file per tool domain plus the transport. Tool names, descriptions, and registration order are unchanged.
+- `server/mcp.ts` (about 1,700 lines) became `server/mcp/`, with one file per tool domain plus the transport. The tool list (77 tools: names, order, descriptions, schemas, annotations) is byte-identical to 2.10.0.
+- The four largest service classes became folders that export the same class from `index.ts` and hold its methods in one file per concern: `server/repository/` (categories, transactions, proposals, disposal), `server/funds/` (accounts, movements, transfers, adjustments), `server/matters/` (loans, subscriptions, plans), and `server/openclaw-control/` (snapshots, restore). Methods moved verbatim. No TypeScript file under `server/` or `src/` is longer than about 800 lines now; the longest was 1,890.
 - Five copies of “today in the ledger timezone”, two copies of the stable request hash, and two CSV builders were replaced by `server/ledger-date.ts`, `server/stable-hash.ts`, `server/csv.ts`, and `server/exports.ts`.
 - The two loan-creation paths (existing borrower, new borrower) share one insert method, and the MCP refund and undo-refund tools share one snapshot helper, instead of carrying 30–40 identical lines each.
-- The Matters page (15 components in one file) is split into `src/pages/matters/`, one file per tab and per form; the Funds page moved its activation panel and forms to `src/pages/funds/`. Amount-input formatting and URL date checks are shared from `src/utils.ts`.
+- The Matters page (15 components in one file) is split into `src/pages/matters/`, one file per tab and per form; the Funds and Insights pages moved their sections to `src/pages/funds/` and `src/pages/insights/` (686 → 388 and 832 → 267 lines), and the entry sheet moved its field groups, confirm panels, and draft helpers to `src/components/entry/`. Amount-input formatting and URL date checks are shared from `src/utils.ts`.
 
 ### Tooling
 
-- Prettier formats the codebase (`npm run format`, `npm run format:check`, and `npm run check` for format, types, and tests together). The one-off formatting commit is listed in `.git-blame-ignore-revs`.
-- A GitHub Actions workflow runs format check, typecheck, tests, and build on Linux and Windows.
+- ESLint (`npm run lint`: typescript-eslint and React hooks, correctness rules only) is part of `npm run check` and CI. Its first run found account lists that changed identity on every render and re-ran an effect and a memo, a hand-maintained callback dependency list, and literal invisible characters in source; all are fixed.
+- Prettier formats the codebase (`npm run format`, `npm run format:check`, and `npm run check` for format, lint, types, and tests together). The one-off formatting commit is listed in `.git-blame-ignore-revs`.
+- A GitHub Actions workflow runs format check, lint, typecheck, tests, and build on Linux and Windows.
 - `tests/schema-mirror.test.ts` fails when `db/schema.ts` and the migrated database disagree on a table or column.
 - Added `CONTRIBUTING.md`, `.editorconfig`, and a Node.js `>=22` `engines` field.
 

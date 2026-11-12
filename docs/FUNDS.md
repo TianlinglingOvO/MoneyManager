@@ -68,10 +68,10 @@ OpenClaw 的资金写入只允许在 `direct` 模式执行，必须携带唯一 
 
 ## 开发接手位置
 
-- `server/funds.ts`：账户、流水、转账、校准、退款、启用基线和资金对账的唯一领域服务。
+- `server/funds/`：账户、流水、转账、校准、退款、启用基线和资金对账的唯一领域服务（`index.ts` 导出 `FundsService`，方法按职责分在 `accounts.ts`、`movements.ts`、`transfers.ts`、`adjustments.ts`）。
 - `server/health.ts`：资金缺失、负余额、孤立流水和不平衡规则；缺少账户按月聚合。
 - `src/pages/FundsPage.tsx`：启用向导、账户、流水说明与按账户筛选、转账和校准。手机底栏的「资金」直接进入这里。
-- `src/components/QuickEntry.tsx`：账目编辑弹窗里的全额退款和撤销退款。
+- `src/components/QuickEntry.tsx`：账目编辑弹窗里的全额退款和撤销退款（确认面板在 `src/components/entry/EntryConfirms.tsx`）。
 - `src/components/AccountPicker.tsx`、`src/components/FundsMissingAccountDetails.tsx`：账户选择与缺少账户核对。
 - `db/migrations.ts`（当前版本 12）：资金表、币种、实际账户金额、启用基线、一次性计划和固定支出分类；不要手工改正式数据库表。
 - `tests/funds.test.ts`、`tests/funds-ui.test.tsx`：资金引擎与界面回归，须覆盖启用当天旧账/新账和外币双金额。

@@ -106,7 +106,8 @@ npm start          # 打开 http://127.0.0.1:8788
 npm test             # Vitest：金额、时区、资金、事项、MCP、界面与可访问性
 npm run typecheck    # 浏览器与服务端两套 TypeScript 检查
 npm run format       # 用 Prettier 统一格式（format:check 只检查）
-npm run check        # 格式检查 + 类型检查 + 测试，一条命令跑完
+npm run lint         # ESLint：只查正确性（TypeScript 与 React Hooks）
+npm run check        # 格式检查 + lint + 类型检查 + 测试，一条命令跑完
 npm run build        # 字体 → 类型检查 → Vite 构建 → esbuild 打包服务端
 ```
 
@@ -120,7 +121,7 @@ npm.cmd run backup:verify-restore
 | 目录 | 内容 |
 | --- | --- |
 | `src/` | React PWA（页面、组件、样式），手机和电脑共用 |
-| `server/` | 领域服务（资金、事项、预算、体检、备份、OpenClaw 提醒），REST 路由在 `server/routes/`，MCP 工具在 `server/mcp/` |
+| `server/` | 领域服务（账本、资金、事项各按职责分文件，另有预算、体检、备份、OpenClaw），REST 路由在 `server/routes/`，MCP 工具在 `server/mcp/` |
 | `shared/` | API、MCP 和前端共用的 Zod 校验、类型与纯规则 |
 | `db/` | SQLite 迁移（当前版本 12）和由测试校验的结构参考 |
 | `tests/` | 每个测试都使用独立的临时数据库，不会碰正式账本 |
