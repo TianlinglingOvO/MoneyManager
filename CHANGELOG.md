@@ -2,7 +2,7 @@
 
 All notable SMB changes are recorded here. The version in `package.json` is canonical.
 
-## 2.10.1 — 2026-11-12
+## 2.10.1 — 2026-11-13
 
 ### Fixes
 
@@ -30,7 +30,7 @@ No behaviour, API, MCP tool, or database change in this section.
 
 ### Security and dependencies
 
-- Removed the unused `tsup` dev dependency and updated `vite` to 7.3.8 and `drizzle-orm` to 0.45.2 for published advisories. Production dependencies audit clean; the remaining moderate, dev-only advisories are in `vitest` and in packages bundled by `drizzle-kit` and `vite-plugin-pwa`.
+- Removed the unused `tsup` dev dependency and updated `vite` to 7.3.8 and `drizzle-orm` to 0.45.2 for published advisories. Updated the lockfile to `hono` 4.13.18 and `@hono/node-server` 2.1.8 (pulled in by the MCP SDK) for advisories published on 2026-11-13. Production dependencies audit clean; the remaining moderate, dev-only advisories are in `vitest` and in packages bundled by `drizzle-kit` and `vite-plugin-pwa`.
 
 ### Upgrade notes
 
