@@ -26,7 +26,7 @@ No behaviour, API, MCP tool, or database change in this section.
 - Prettier formats the codebase (`npm run format`, `npm run format:check`, and `npm run check` for format, lint, types, and tests together). The one-off formatting commit is listed in `.git-blame-ignore-revs`.
 - A GitHub Actions workflow runs format check, lint, typecheck, tests, and build on Linux and Windows.
 - `tests/schema-mirror.test.ts` fails when `db/schema.ts` and the migrated database disagree on a table or column.
-- Added `CONTRIBUTING.md`, `.editorconfig`, and a Node.js `>=22` `engines` field.
+- Added an MIT `LICENSE`, `CONTRIBUTING.md`, `.editorconfig`, and a Node.js `>=22` `engines` field.
 
 ### Security and dependencies
 

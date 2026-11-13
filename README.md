@@ -131,3 +131,7 @@ npm.cmd run backup:verify-restore
 想改代码请先看 [参与贡献](CONTRIBUTING.md)；代码约定、领域规则和安全约束见 [AGENTS.md](AGENTS.md)。版本号只在 `package.json` 中维护：修复递增补丁版本，向后兼容的新功能递增次版本。Logo 规范见 [品牌指南](docs/BRAND.md)，暂缓的方向（账单导入、余额同步等）见 [ROADMAP](ROADMAP.md)。
 
 `.env`、正式数据库、备份、日志和构建产物都不进入版本控制。
+
+## 许可证
+
+[MIT](LICENSE)。可以自由使用、修改和分发，保留版权声明即可；软件按“原样”提供，不附带任何担保。
