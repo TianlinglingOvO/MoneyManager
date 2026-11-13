@@ -36,6 +36,7 @@ npm run build    # 字体 → 类型检查 → Vite 构建 → 打包服务端
 | `db/migrations.ts` | 数据库迁移，只能追加新编号；`db/schema.ts` 是当前结构的参考，由测试保证两者一致 |
 | `src/pages/` | 页面；页面文件只留查询和状态，表单、分栏和卡片放在同名子目录（`matters/`、`funds/`、`insights/`） |
 | `src/components/` | 跨页面复用的组件 |
+| `src/styles/` | 样式按区域分成带编号的文件，由 `src/styles.css` 按顺序导入。编号就是层叠顺序：后面的文件会覆盖前面同等权重的规则，所以新规则写进对应区域的文件，不要靠调整导入顺序来“赢” |
 | `tests/` | Vitest，接口用 Supertest，界面用 React Testing Library |
 
 业务规则写在服务里，路由和 MCP 工具共用同一套方法；不要在路由或工具里各写一份。

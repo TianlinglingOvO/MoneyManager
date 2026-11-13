@@ -1,0 +1,199 @@
+/* Dashboard */
+.recent-card {
+  padding: 24px;
+}
+
+/* Transactions */
+.transaction-groups {
+  display: grid;
+  gap: 22px;
+}
+.transaction-group__heading {
+  min-height: 32px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px 10px;
+  margin: 0 0 9px;
+  color: var(--ink);
+}
+.transaction-group__date {
+  font-size: 15px;
+  font-weight: 800;
+}
+.transaction-group__count {
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: 600;
+}
+.transaction-group__totals {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 7px;
+  margin-left: auto;
+}
+.transaction-group__totals b {
+  padding: 5px 8px;
+  border-radius: 9px;
+  background: var(--paper-soft);
+  font-size: var(--text-caption);
+  font-weight: 750;
+}
+.compact-date-divider {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin: 2px 0 5px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  font-weight: 750;
+}
+.compact-date-divider::before,
+.compact-date-divider::after {
+  height: 1px;
+  flex: 1;
+  background: var(--line);
+  content: "";
+}
+.compact-date-divider span {
+  white-space: nowrap;
+}
+.transaction-list {
+  display: grid;
+}
+.transaction-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 66px;
+  padding: 8px 4px;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  background: transparent;
+  text-align: left;
+}
+.transaction-row:last-child {
+  border-bottom: 0;
+}
+.transaction-row[role="button"] {
+  cursor: pointer;
+}
+.transaction-row[role="button"]:hover {
+  background: color-mix(in srgb, var(--surface-subtle) 70%, transparent);
+}
+.transaction-row__icon {
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 13px;
+  font-size: 18px;
+}
+.transaction-row__body {
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+.transaction-row__body strong {
+  font-size: 15px;
+}
+.transaction-row__body small {
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.transaction-row__amount {
+  justify-self: end;
+  font-family: var(--font-number);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 800;
+}
+.transaction-row__amount.is-expense {
+  color: var(--orange);
+}
+.transaction-row__amount.is-income {
+  color: var(--green-2);
+}
+.restore-button {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: -4px;
+  padding: 3px 0;
+  border: 0;
+  background: transparent;
+  color: var(--green-2);
+  font-size: var(--text-caption);
+  font-weight: 750;
+  cursor: pointer;
+}
+.transaction-row__trash-actions {
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 13px;
+  margin-top: -4px;
+}
+.transaction-row__trash-actions .restore-button {
+  grid-column: auto;
+  margin: 0;
+}
+.permanent-delete-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 0;
+  border: 0;
+  color: var(--danger);
+  background: transparent;
+  font-size: var(--text-caption);
+  font-weight: 750;
+  cursor: pointer;
+}
+.restore-button:hover,
+.permanent-delete-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.transaction-groups.is-compact {
+  gap: 14px;
+}
+.empty-state {
+  min-height: 230px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 30px;
+  text-align: center;
+}
+.empty-state > span {
+  width: 52px;
+  height: 52px;
+  display: grid;
+  place-items: center;
+  margin-bottom: 12px;
+  border-radius: 18px;
+  color: var(--accent-text, var(--accent));
+  background: var(--accent-soft);
+  font-family: var(--font-display);
+  font-size: 21px;
+}
+.empty-state strong {
+  font-size: 15px;
+}
+.empty-state p {
+  max-width: 300px;
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: var(--text-caption);
+  line-height: 1.6;
+}

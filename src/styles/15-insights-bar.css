@@ -1,0 +1,112 @@
+/* 2.9.0: insights bar extras, cumulative trend legend */
+.nowrap {
+  white-space: nowrap;
+}
+.insights-bar__mode {
+  display: none;
+}
+.insights-bar__today {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 38px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.chart-legend--row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 6px;
+}
+.chart-legend--row i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+}
+.chart-legend--row i + i,
+.chart-legend--row i:not(:first-child) {
+  margin-left: 8px;
+}
+.chart-legend i.is-previous {
+  width: 14px;
+  height: 0;
+  border-radius: 0;
+  border-top: 2px dashed var(--muted);
+  background: transparent;
+}
+@media (max-width: 680px) {
+  .insights-bar__today {
+    min-height: 44px;
+    font-size: 12px;
+  }
+  .insights-bar.is-condensed {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .insights-bar.is-condensed .insights-bar__period {
+    grid-column: 1;
+  }
+  .insights-bar.is-condensed .insights-bar__mode {
+    grid-column: 2;
+    grid-row: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    color: var(--accent-text, var(--accent));
+    background: var(--surface-control);
+    font-weight: 750;
+    white-space: nowrap;
+  }
+  .insights-bar.is-condensed:not(.is-expanded) .grain-control,
+  .insights-bar.is-condensed:not(.is-expanded) .insight-kind-switch,
+  .insights-bar.is-condensed .insights-bar__today {
+    display: none;
+  }
+}
+
+.budget-sheet__forecast {
+  margin: -4px 0 14px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  color: var(--muted);
+  background: var(--surface-subtle);
+  font-size: var(--text-caption);
+  line-height: 1.6;
+}
+.budget-sheet__forecast strong {
+  color: var(--ink);
+  font-family: var(--font-number);
+  font-variant-numeric: tabular-nums;
+}
+.proposal-card__changes ul {
+  display: grid;
+  gap: 6px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.proposal-card__changes li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--text-control);
+}
+.proposal-card__changes b {
+  min-width: 34px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.proposal-card__changes del {
+  color: var(--muted);
+}
+.proposal-card__changes ins {
+  color: var(--ink);
+  font-weight: 750;
+  text-decoration: none;
+}

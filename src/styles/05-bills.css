@@ -1,0 +1,222 @@
+/* Bills: one card holds the period switcher and the income/expense/balance strip. */
+.bill-period-card {
+  display: grid;
+  padding: 0;
+  overflow: hidden;
+}
+.bill-period-card__head {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--line);
+}
+.bill-period-card__head .period-switcher {
+  grid-column: 2;
+}
+.bill-period-card__today {
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+}
+.bill-period-card__export {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+}
+.period-switcher--static {
+  min-height: 33px;
+}
+.bill-export-link {
+  min-height: 40px;
+  padding: 0 12px;
+  font-size: var(--text-caption);
+}
+.bill-period-card .summary-strip {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.bill-period-card .summary-strip__balance {
+  border-radius: 0;
+}
+.search-scope {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 12px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.search-scope > span {
+  margin-right: 2px;
+}
+.search-scope button {
+  min-height: 36px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  background: var(--surface-control);
+  font-size: var(--text-caption);
+  font-weight: 750;
+  cursor: pointer;
+}
+.search-scope button.is-active {
+  border-color: var(--accent);
+  color: var(--on-accent);
+  background: var(--accent);
+}
+.segment-control {
+  display: flex;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--surface-subtle);
+}
+.segment-control button {
+  min-width: 72px;
+  height: 40px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--muted);
+  background: transparent;
+  font-size: var(--text-control);
+  font-weight: 750;
+  cursor: pointer;
+}
+.segment-control button.is-active {
+  color: var(--accent-text, var(--accent));
+  background: var(--surface-control);
+  box-shadow: var(--shadow);
+}
+.period-switcher {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.period-switcher strong {
+  min-width: 120px;
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 17px;
+  font-weight: 600;
+}
+.period-switcher .icon-button {
+  width: 33px;
+  height: 33px;
+}
+.summary-strip {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1.1fr;
+  border: 1px solid rgba(173, 164, 148, 0.36);
+  border-radius: 20px;
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+.summary-strip > div {
+  padding: 20px 24px;
+  border-right: 1px solid var(--line);
+}
+.summary-strip > div:last-child {
+  border-right: 0;
+}
+.summary-strip span {
+  display: block;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.summary-strip strong {
+  display: block;
+  margin-top: 6px;
+  font-family: var(--font-number);
+  font-size: 23px;
+  font-variant-numeric: tabular-nums;
+}
+.summary-strip__balance {
+  color: var(--on-accent);
+  border-radius: 0 19px 19px 0;
+  background: var(--accent);
+}
+.summary-strip__balance span {
+  color: color-mix(in srgb, var(--on-accent) 70%, transparent);
+}
+.bill-list-card {
+  padding: 20px 24px 26px;
+}
+.filter-row {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr) auto auto;
+  align-items: center;
+  gap: 9px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--line);
+}
+.kind-pills {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.kind-pills button {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  color: var(--muted);
+  background: transparent;
+  font-size: var(--text-control);
+  font-weight: 750;
+  cursor: pointer;
+}
+.kind-pills button.is-active {
+  border-color: #cdd9d3;
+  color: var(--green);
+  background: var(--green-soft);
+}
+.search-field {
+  min-height: 42px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--surface-control);
+}
+.search-field svg {
+  color: var(--muted);
+}
+.search-field input {
+  width: 100%;
+  border: 0;
+  outline: 0;
+  color: var(--ink);
+  background: transparent;
+  font-size: var(--text-control);
+}
+.list-summary {
+  display: flex;
+  justify-content: space-between;
+  margin: 16px 0 9px;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.list-summary em {
+  color: var(--orange);
+  font-style: normal;
+}
+.list-skeleton {
+  min-height: 360px;
+}
+.load-more-button {
+  min-width: 230px;
+  display: flex;
+  margin: 18px auto 0;
+}
