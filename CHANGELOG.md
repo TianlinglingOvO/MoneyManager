@@ -2,6 +2,16 @@
 
 All notable SMB changes are recorded here. The version in `package.json` is canonical.
 
+## 2.10.2 — 2026-11-13
+
+### Fixes
+
+- SMB now opens when it is installed under a folder whose name starts with a dot, such as `~/.local/share/smb` or `~/.cache/smb`. The home page and every in-app address used to answer with a 500 error there, because the server sent `index.html` by its absolute path and the dot-folder in that path was treated as a hidden file. The API, MCP and static assets were not affected. Found by installing from a fresh clone on Linux; `tests/static-app.test.ts` now covers it.
+
+### Docs
+
+- The quick start in both READMEs says what a brand-new ledger looks like: it has no categories, so add a few under 分类 before the first entry.
+
 ## 2.10.1 — 2026-11-13
 
 ### Fixes

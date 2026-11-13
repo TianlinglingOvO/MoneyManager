@@ -48,11 +48,21 @@ function sameOriginWrites(request: Request, _response: Response, next: NextFunct
 }
 
 /**
+ * Sends the built app shell. The file is resolved against `root` so that only the
+ * request-relative part is checked for dotfiles: an absolute path would be rejected
+ * whenever the install folder sits under a dot-directory such as `~/.local/share`.
+ */
+function sendAppShell(response: Response, distPath: string): void {
+  response.sendFile("index.html", { root: distPath, headers: { "Cache-Control": noStore } });
+}
+
+/**
  * Session-expiry recovery. These pages sit outside the service-worker navigation
  * fallback: they drop only the replaceable app shell (never cookies, localStorage
  * or IndexedDB) and then load the current build from the network.
  */
-function attachAuthRefreshRoutes(app: express.Express, config: AppConfig, indexPath: string): void {
+function attachAuthRefreshRoutes(app: express.Express, config: AppConfig, distPath: string): void {
+  const indexPath = path.join(distPath, "index.html");
   app.get("/auth/refresh-boot.js", (_request, response) => {
     response.type("application/javascript").set("Cache-Control", noStore).send(`(async () => {
   try {
@@ -88,13 +98,13 @@ function attachAuthRefreshRoutes(app: express.Express, config: AppConfig, indexP
       response.redirect(302, "/");
       return;
     }
-    response.sendFile(indexPath, { headers: { "Cache-Control": noStore } });
+    sendAppShell(response, distPath);
   });
 }
 
 /** Serves the built PWA with an SPA fallback. Hashed assets are immutable; entry files are never cached. */
-function attachStaticApp(app: express.Express, distPath: string, indexPath: string): void {
-  if (!existsSync(indexPath)) return;
+function attachStaticApp(app: express.Express, distPath: string): void {
+  if (!existsSync(path.join(distPath, "index.html"))) return;
   app.use(
     express.static(distPath, {
       index: false,
@@ -114,7 +124,7 @@ function attachStaticApp(app: express.Express, distPath: string, indexPath: stri
       next();
       return;
     }
-    response.sendFile(indexPath, { headers: { "Cache-Control": noStore } });
+    sendAppShell(response, distPath);
   });
 }
 
@@ -153,13 +163,16 @@ function handleError(error: unknown, request: Request, response: Response, _next
  * Composition root: security middleware, then /health and /auth, then /mcp (token
  * auth), then /api/v1 (rate limit + user auth), then the static PWA. Business rules
  * live in the services; routes and MCP tools only validate input and call them.
+ * `distPath` is the built PWA folder; tests pass their own.
  */
-export function createApp(config: AppConfig, database: DatabaseSync): { app: express.Express; services: AppServices } {
+export function createApp(
+  config: AppConfig,
+  database: DatabaseSync,
+  distPath = path.resolve(process.cwd(), "dist")
+): { app: express.Express; services: AppServices } {
   const app = express();
   const services = createServices(config, database);
   const context: AppContext = { config, database, services };
-  const distPath = path.resolve(process.cwd(), "dist");
-  const indexPath = path.join(distPath, "index.html");
 
   app.disable("x-powered-by");
   app.set("trust proxy", 1);
@@ -195,7 +208,7 @@ export function createApp(config: AppConfig, database: DatabaseSync): { app: exp
     }
   });
 
-  attachAuthRefreshRoutes(app, config, indexPath);
+  attachAuthRefreshRoutes(app, config, distPath);
   attachMcpRoutes(app, context);
 
   const apiLimiter = rateLimit({
@@ -211,7 +224,7 @@ export function createApp(config: AppConfig, database: DatabaseSync): { app: exp
   attachBudgetRoutes(app, context);
   attachSystemRoutes(app, context);
 
-  attachStaticApp(app, distPath, indexPath);
+  attachStaticApp(app, distPath);
 
   app.use((request, response) => {
     response.status(404).json({ error: { code: "NOT_FOUND", message: `未找到 ${request.method} ${request.path}` } });

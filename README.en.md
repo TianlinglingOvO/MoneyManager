@@ -45,6 +45,8 @@ On Windows you can instead double-click **`打开 SMB.cmd`** in the project root
 
 With the default `.env`, authentication is off and the server listens on `127.0.0.1` only.
 
+A new ledger is empty and has no preset categories. Add a few expense and income categories under 分类 (Categories) first, then use 记一笔 (Add entry). The ledger timezone is taken from the browser that opens it first and can be changed in Settings.
+
 ## Optional setup
 
 - **Phone access from outside your network**: Cloudflare Tunnel plus Cloudflare Access restricted to your email. See the [deployment guide](docs/DEPLOYMENT.md) (Chinese).
