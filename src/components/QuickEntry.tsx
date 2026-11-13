@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties }
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { format, subDays } from "date-fns";
 import { Check, CheckCircle2, LoaderCircle, Plus, RotateCcw, Trash2, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import type { Proposal, Transaction, TransactionKind } from "@shared/types";
 import { api, ApiError } from "../api";
 import { useLedgerClock } from "../ledger-clock";
@@ -32,6 +33,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
   const { today } = useLedgerClock();
   const queryClient = useQueryClient();
   const notify = useToast();
+  const navigate = useNavigate();
   const [kind, setKind] = useState<TransactionKind>("expense");
   const [amount, setAmount] = useState("");
   const [categoryId, setCategoryId] = useState("");
@@ -50,7 +52,12 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
   const amountInputRef = useRef<HTMLInputElement | null>(null);
   const historyEntryActive = useRef(false);
   const closingRef = useRef(false);
+  /** Where to go once the sheet closes (the categories page, from the empty category picker). */
+  const leaveToRef = useRef<string | null>(null);
   const onCloseRef = useRef(onClose);
+  // useNavigate returns a new function whenever the location changes; a ref keeps beginClose
+  // (and the open/close effect that depends on it) stable across the navigation it triggers.
+  const navigateRef = useRef(navigate);
   const saveCloseTimer = useRef<number | null>(null);
   const exitCloseTimer = useRef<number | null>(null);
   const initialDraft = useRef<DraftValues | null>(null);
@@ -89,7 +96,8 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
 
   useEffect(() => {
     onCloseRef.current = onClose;
-  }, [onClose]);
+    navigateRef.current = navigate;
+  }, [navigate, onClose]);
 
   const finishClose = useCallback(() => {
     closingRef.current = false;
@@ -106,7 +114,15 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     (historyAlreadyPopped = false) => {
       if (closingRef.current) return;
       closingRef.current = true;
-      if (historyEntryActive.current && !historyAlreadyPopped) {
+      const leaveTo = leaveToRef.current;
+      leaveToRef.current = null;
+      if (leaveTo) {
+        // Replace the sheet's own history entry. Stepping back first would run after the
+        // navigation and undo it, leaving a phone user on the page they started from.
+        const replace = historyEntryActive.current && !historyAlreadyPopped;
+        historyEntryActive.current = false;
+        void navigateRef.current(leaveTo, { replace });
+      } else if (historyEntryActive.current && !historyAlreadyPopped) {
         historyEntryActive.current = false;
         window.history.back();
       }
@@ -132,9 +148,21 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
     requestCloseRef.current = requestClose;
   }, [requestClose]);
 
+  const leaveForCategories = useCallback(() => {
+    if (savingRef.current) return;
+    leaveToRef.current = "/categories";
+    requestClose();
+  }, [requestClose]);
+
+  const keepEditing = useCallback(() => {
+    leaveToRef.current = null;
+    setDiscardOpen(false);
+  }, []);
+
   useEffect(() => {
     if (!open) return;
     closingRef.current = false;
+    leaveToRef.current = null;
     setClosing(false);
     document.body.classList.add("modal-open");
     initialDraft.current = null;
@@ -443,7 +471,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
                 kind={kind}
                 value={categoryId}
                 onChange={setCategoryId}
-                onManageCategories={requestClose}
+                onManageCategories={leaveForCategories}
               />
 
               {fundsRequired && (
@@ -563,7 +591,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
           </>
         )}
       </section>
-      {discardOpen && <DiscardConfirm onKeepEditing={() => setDiscardOpen(false)} onDiscard={() => beginClose()} />}
+      {discardOpen && <DiscardConfirm onKeepEditing={keepEditing} onDiscard={() => beginClose()} />}
       {refundPanel && transaction && (
         <RefundConfirm
           action={refundPanel}

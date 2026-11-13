@@ -15,7 +15,7 @@ interface CategoryChoiceProps {
   kind: TransactionKind;
   value: string;
   onChange: (categoryId: string) => void;
-  /** Called when the user leaves for the categories page, so the sheet can close first. */
+  /** Called when the user leaves for the categories page. The sheet closes and then navigates there itself. */
   onManageCategories: () => void;
 }
 
@@ -47,7 +47,13 @@ export function CategoryChoice({ categories, kind, value, onChange, onManageCate
           <div className="category-picker__empty">
             <strong>还没有{kind === "expense" ? "支出" : "收入"}分类</strong>
             <span>先创建一个符合你习惯的分类。</span>
-            <Link to="/categories" onClick={onManageCategories}>
+            <Link
+              to="/categories"
+              onClick={(event) => {
+                event.preventDefault();
+                onManageCategories();
+              }}
+            >
               去添加分类
             </Link>
           </div>

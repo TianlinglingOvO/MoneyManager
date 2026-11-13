@@ -7,6 +7,7 @@ All notable SMB changes are recorded here. The version in `package.json` is cano
 ### Fixes
 
 - SMB now opens when it is installed under a folder whose name starts with a dot, such as `~/.local/share/smb` or `~/.cache/smb`. The home page and every in-app address used to answer with a 500 error there, because the server sent `index.html` by its absolute path and the dot-folder in that path was treated as a hidden file. The API, MCP and static assets were not affected. Found by installing from a fresh clone on Linux; `tests/static-app.test.ts` now covers it.
+- On a phone, **去添加分类** in the 记一笔 sheet now opens the categories page. It is the first thing a new ledger asks for, and it only closed the sheet: closing stepped back in the browser history after the link had navigated, which undid the navigation. The sheet now replaces its own history entry with the categories page, so the system back button still returns to where you were. If an amount was already typed, the link asks before discarding it instead of leaving with the prompt still open. Covered by `tests/entry-first-run.test.tsx`.
 
 ### Docs
 
