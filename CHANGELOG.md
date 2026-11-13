@@ -31,7 +31,7 @@ No behaviour, API, MCP tool, or database change in this section.
 
 ### Security and dependencies
 
-- Removed the unused `tsup` dev dependency and updated `vite` to 7.3.8 and `drizzle-orm` to 0.45.2 for published advisories. Updated the lockfile to `hono` 4.13.18 and `@hono/node-server` 2.1.8 (pulled in by the MCP SDK) for advisories published on 2026-11-13. Production dependencies audit clean; the remaining moderate, dev-only advisories are in `vitest` and in packages bundled by `drizzle-kit` and `vite-plugin-pwa`.
+- Removed the unused `tsup` dev dependency and updated `vite` to 7.3.8 and `drizzle-orm` to 0.45.2 for published advisories. Updated the lockfile to `hono` 4.13.18 and `@hono/node-server` 2.1.8 (pulled in by the MCP SDK) for advisories published on 2026-11-13. Updated `vitest` to 4.1.12 for its mocker advisory; npm crashes while re-resolving vitest's peer set here, so the lockfile entries were rewritten from registry metadata and then accepted by a plain `npm install`. Removed `drizzle-kit`, its `db:generate` script, and `drizzle.config.ts`: migrations are hand-written in `db/migrations.ts`, nothing ran the generator, and it carried an old bundled `esbuild` with an advisory. `db/schema.ts` and `drizzle-orm` stay as the test-verified schema reference. Production dependencies audit clean. Three moderate or low, dev-only advisories remain (`glob`, `minimatch`, `deepmerge`, reached through `vite-plugin-pwa` and `typescript-eslint`); their fixes are a major version away from what those tools accept, so they wait for upstream.
 
 ### Upgrade notes
 

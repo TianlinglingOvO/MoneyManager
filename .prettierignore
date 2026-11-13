@@ -5,7 +5,6 @@ dist-server/
 data/
 backups/
 output/
-drizzle/
 src/generated-fonts.css
 package-lock.json
 
