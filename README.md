@@ -9,6 +9,8 @@
 
 `React 19` · `Node.js 22` · `SQLite (WAL)` · `PWA` · `MCP` · `Cloudflare Tunnel（可选）`
 
+中文 · [English](README.en.md)
+
 </div>
 
 ![洞察首页：本期支出、累计对比上期、预算与事项概况](docs/images/insights-desktop.png)
