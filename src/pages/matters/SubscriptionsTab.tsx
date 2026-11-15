@@ -327,7 +327,7 @@ export function SubscriptionsTab({ today }: { today: string }) {
   const upcoming = current
     .filter((item) => !due.includes(item))
     .sort((a, b) => (a.nextBillingDate ?? "9999-12-31").localeCompare(b.nextBillingDate ?? "9999-12-31"));
-  const monthlyByCurrency = (["CNY", "USD"] as const)
+  const monthlyByCurrency = (["CNY", "USD", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"] as const)
     .map((currency) => ({
       currency,
       amountMinor: Math.round(

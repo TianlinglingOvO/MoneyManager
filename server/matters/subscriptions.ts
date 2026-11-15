@@ -325,10 +325,11 @@ export abstract class SubscriptionMatters extends LoanMatters {
     const now = new Date().toISOString();
     const id = randomUUID();
     const beforeDate = subscription.nextBillingDate;
+    const anchorDate = beforeDate ?? subscription.startDate ?? this.today();
     const afterDate =
       input.paymentType === "renewal"
         ? addBillingPeriod(
-            beforeDate,
+            anchorDate,
             subscription.cycle,
             subscription.customDays,
             Number(subscription.startDate.slice(8, 10))
@@ -509,7 +510,17 @@ export abstract class SubscriptionMatters extends LoanMatters {
     const dueItems = list.filter((item) => item.renewalState === "due" || item.renewalState === "overdue");
     const upcoming = list.filter((item) => item.renewalState === "upcoming").slice(0, 10);
     const running = list.filter((item) => item.status !== "paused" && item.status !== "cancelled");
-    const currencies = (["CNY", "USD"] as const)
+    const supportedMatterCurrencies: ReadonlyArray<MatterCurrency> = [
+      "CNY",
+      "USD",
+      "TWD",
+      "HKD",
+      "PHP",
+      "JPY",
+      "SGD",
+      "GBP"
+    ];
+    const currencies = supportedMatterCurrencies
       .map((currency) => ({
         currency,
         amountMinor: running
@@ -524,7 +535,7 @@ export abstract class SubscriptionMatters extends LoanMatters {
         : item.cycle === "custom"
           ? (item.recurringAmountMinor * 30) / Math.max(1, item.customDays ?? 30)
           : item.recurringAmountMinor;
-    const monthlyEquivalent = (["CNY", "USD"] as const)
+    const monthlyEquivalent = supportedMatterCurrencies
       .map((currency) => ({
         currency,
         amountMinor: Math.round(

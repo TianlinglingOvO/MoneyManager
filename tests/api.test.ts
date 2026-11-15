@@ -86,6 +86,16 @@ describe("HTTP API", () => {
       .expect(200);
     expect(migrated.body.data.migratedTransactionCount).toBe(1);
     expect(context.repository.listTransactions().items[0]?.categoryId).toBe(target.id);
+
+    await request(app).post(`/api/v1/categories/${target.id}/disposition`).send({ action: "archive" }).expect(200);
+    const activeCategories = await request(app).get("/api/v1/categories").expect(200);
+    expect(activeCategories.body.data.some((item: { id: string }) => item.id === target.id)).toBe(false);
+    const withFlag1 = await request(app).get("/api/v1/categories?includeArchived=1").expect(200);
+    expect(withFlag1.body.data.some((item: { id: string }) => item.id === target.id)).toBe(true);
+    const withFlagTrue = await request(app).get("/api/v1/categories?includeArchived=true").expect(200);
+    expect(withFlagTrue.body.data.some((item: { id: string }) => item.id === target.id)).toBe(true);
+    const withFlag0 = await request(app).get("/api/v1/categories?includeArchived=0").expect(200);
+    expect(withFlag0.body.data.some((item: { id: string }) => item.id === target.id)).toBe(false);
   });
 
   it("永久删除回收站账目时保留事项并解除账本关联", async () => {

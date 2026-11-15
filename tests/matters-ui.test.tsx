@@ -7,6 +7,7 @@ import { MemoryRouter } from "react-router-dom";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Account, Borrower, Category, Loan, Plan, Subscription } from "../shared/types";
 import { api } from "../src/api";
+import { todayForTimezone } from "../src/ledger-clock";
 import { MattersPage } from "../src/pages/MattersPage";
 import { ToastContext, type Notify } from "../src/toast-context";
 
@@ -160,7 +161,17 @@ function enabledFunds() {
     enabled: true,
     startedOn: "2026-08-01",
     totalMinor: cnyAccount.balanceMinor,
-    currencyTotals: { CNY: cnyAccount.balanceMinor, USD: usdAccount.balanceMinor, USDT: usdtAccount.balanceMinor },
+    currencyTotals: {
+      CNY: cnyAccount.balanceMinor,
+      USD: usdAccount.balanceMinor,
+      USDT: usdtAccount.balanceMinor,
+      TWD: 0,
+      HKD: 0,
+      PHP: 0,
+      JPY: 0,
+      SGD: 0,
+      GBP: 0
+    },
     accountCount: 3,
     defaultExpenseAccountId: cnyAccount.id,
     defaultIncomeAccountId: cnyAccount.id,
@@ -283,7 +294,17 @@ describe("财务事项页面", () => {
       enabled: false,
       startedOn: null,
       totalMinor: 0,
-      currencyTotals: { CNY: 0, USD: 0, USDT: 0 },
+      currencyTotals: {
+        CNY: 0,
+        USD: 0,
+        USDT: 0,
+        TWD: 0,
+        HKD: 0,
+        PHP: 0,
+        JPY: 0,
+        SGD: 0,
+        GBP: 0
+      },
       accountCount: 0,
       defaultExpenseAccountId: null,
       defaultIncomeAccountId: null,
@@ -477,7 +498,11 @@ describe("财务事项页面", () => {
   });
 
   it("续费日还没到时显示即将续费，不显示待确认", async () => {
-    const soon = new Date(Date.now() + 2 * 86_400_000).toISOString().slice(0, 10);
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Shanghai";
+    const today = todayForTimezone(tz);
+    const soonDate = new Date(`${today}T12:00:00Z`);
+    soonDate.setUTCDate(soonDate.getUTCDate() + 2);
+    const soon = soonDate.toISOString().slice(0, 10);
     const upcoming: Subscription = {
       ...subscription,
       nextBillingDate: soon,
@@ -503,5 +528,113 @@ describe("财务事项页面", () => {
     fireEvent.change(within(dialog).getByPlaceholderText("300.00"), { target: { value: "88" } });
     fireEvent.keyDown(document, { key: "Escape" });
     expect(await screen.findByRole("alertdialog", { name: "放弃这次修改？" })).toHaveTextContent("这笔借款还没有保存");
+  });
+
+  it("新增外币订阅清晰区分币种格式，未启用资金时同时创建账目仍要求填写实际扣款人民币", async () => {
+    const jpySub: Subscription = {
+      ...subscription,
+      id: "99999999-9999-4999-8999-999999999999",
+      name: "Nintendo",
+      plan: "Switch Online",
+      recurringAmountMinor: 150_000,
+      priceMinor: 150_000,
+      currency: "JPY",
+      renewalState: "due"
+    };
+    const twdSub: Subscription = {
+      ...subscription,
+      id: "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+      name: "YouTube",
+      plan: "Premium",
+      recurringAmountMinor: 30_000,
+      priceMinor: 30_000,
+      currency: "TWD",
+      renewalState: "active"
+    };
+    vi.spyOn(api, "subscriptions").mockResolvedValue({ items: [jpySub, twdSub], total: 2, page: 1, pageSize: 30 });
+    vi.mocked(api.subscriptionSummary).mockResolvedValue({
+      activeCount: 2,
+      attentionCount: 1,
+      dueCount: 1,
+      upcomingCount: 0,
+      upcoming: [jpySub],
+      currencies: [
+        { currency: "JPY", amountMinor: 150_000 },
+        { currency: "TWD", amountMinor: 30_000 }
+      ]
+    });
+    vi.spyOn(api, "fundsSummary").mockResolvedValue({ ...enabledFunds(), enabled: false, startedOn: null });
+    vi.spyOn(api, "categories").mockResolvedValue([expenseCategory]);
+    vi.spyOn(api, "transactions").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 50 });
+
+    renderPage("/matters?tab=subscriptions");
+    expect(await screen.findByText("Nintendo")).toBeInTheDocument();
+    expect(screen.getAllByText("JP¥1,500.00").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("NT$300.00").length).toBeGreaterThan(0);
+
+    const jpyCard = screen.getByText("Nintendo").closest("article")!;
+    fireEvent.click(within(jpyCard).getByRole("button", { name: /记录续费/ }));
+    await screen.findByRole("dialog", { name: "记录一次续费" });
+    fireEvent.click(screen.getByRole("button", { name: "同时创建" }));
+    expect(screen.getByLabelText(/实际扣款人民币\s*必填/)).toBeInTheDocument();
+    expect(screen.queryByLabelText("账目金额")).not.toBeInTheDocument();
+  });
+
+  it("直接访问 /matters 时根据待办事项优先级降级到订阅或计划", async () => {
+    vi.mocked(api.subscriptionSummary).mockResolvedValue({
+      activeCount: 1,
+      attentionCount: 2,
+      dueCount: 1,
+      upcomingCount: 1,
+      upcoming: [],
+      currencies: []
+    });
+    vi.mocked(api.planSummary).mockResolvedValue({
+      openCount: 0,
+      attentionCount: 1,
+      dueCount: 0,
+      overdueCount: 0,
+      openAmountMinor: 0,
+      upcoming: []
+    });
+    const subRender = renderPage("/matters");
+    expect(await subRender.findByRole("tab", { name: /订阅，2项需要留意/ })).toHaveAttribute("aria-selected", "true");
+    subRender.unmount();
+
+    vi.mocked(api.subscriptionSummary).mockResolvedValue({
+      activeCount: 1,
+      attentionCount: 0,
+      dueCount: 0,
+      upcomingCount: 0,
+      upcoming: [],
+      currencies: []
+    });
+    const planRender = renderPage("/matters");
+    await waitFor(() => expect(planRender.getByRole("tab", { name: /计划/ })).toHaveAttribute("aria-selected", "true"));
+    planRender.unmount();
+
+    vi.mocked(api.planSummary).mockResolvedValue({
+      openCount: 0,
+      attentionCount: 0,
+      dueCount: 0,
+      overdueCount: 0,
+      openAmountMinor: 0,
+      upcoming: []
+    });
+    const loanRender = renderPage("/matters");
+    expect(await loanRender.findByRole("tab", { name: "借款" })).toHaveAttribute("aria-selected", "true");
+    loanRender.unmount();
+
+    vi.mocked(api.subscriptionSummary).mockResolvedValue({
+      activeCount: 1,
+      attentionCount: 3,
+      dueCount: 1,
+      upcomingCount: 2,
+      upcoming: [],
+      currencies: []
+    });
+    const explicitRender = renderPage("/matters?tab=loans");
+    expect(await explicitRender.findByRole("tab", { name: "借款" })).toHaveAttribute("aria-selected", "true");
+    explicitRender.unmount();
   });
 });

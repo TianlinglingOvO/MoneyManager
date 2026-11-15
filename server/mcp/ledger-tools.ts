@@ -147,7 +147,7 @@ export function registerLedgerTools(
     "propose_add_transaction",
     {
       description:
-        "仅当用户明确要求‘先让我确认’时提出一笔新账。amount 始终是人民币账本金额；选择 USD/USDT 账户时必须另传 accountAmount。只有外币金额时必须先询问人民币等值，不得查询或猜测汇率。",
+        "仅当用户明确要求‘先让我确认’时提出一笔新账。amount 始终是人民币账本金额；选择外币账户时必须另传 accountAmount。只有外币金额时必须先询问人民币等值，不得查询或猜测汇率。",
       inputSchema: {
         requestId: requestIdSchema,
         kind: z.enum(["expense", "income"]),
@@ -205,7 +205,7 @@ export function registerLedgerTools(
     "propose_update_transaction",
     {
       description:
-        "仅当用户明确要求‘先让我确认’时提出修改请求。amount 始终是人民币账本金额；显式选择 USD/USDT 账户时必须另传 accountAmount，不得猜测汇率。",
+        "仅当用户明确要求‘先让我确认’时提出修改请求。amount 始终是人民币账本金额；显式选择外币账户时必须另传 accountAmount，不得猜测汇率。",
       inputSchema: {
         requestId: requestIdSchema,
         transactionId: z.string().uuid(),

@@ -530,5 +530,80 @@ export const migrations: Migration[] = [
       // instead of being extrapolated per day, and are only flagged as large when unusual.
       "ALTER TABLE categories ADD COLUMN is_fixed INTEGER NOT NULL DEFAULT 0 CHECK (is_fixed IN (0, 1))"
     ]
+  },
+  {
+    version: 13,
+    name: "support_additional_currencies",
+    statements: [
+      `CREATE TABLE accounts_new (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        normalized_name TEXT NOT NULL,
+        icon TEXT NOT NULL,
+        opening_balance_minor INTEGER NOT NULL,
+        opened_on TEXT NOT NULL,
+        is_archived INTEGER NOT NULL DEFAULT 0 CHECK (is_archived IN (0, 1)),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'CNY' CHECK (currency IN ('CNY', 'USD', 'USDT', 'TWD', 'HKD', 'PHP', 'JPY', 'SGD', 'GBP'))
+      )`,
+      `INSERT INTO accounts_new(id, name, normalized_name, icon, opening_balance_minor, opened_on, is_archived, created_at, updated_at, currency)
+        SELECT id, name, normalized_name, icon, opening_balance_minor, opened_on, is_archived, created_at, updated_at, currency
+        FROM accounts`,
+      "DROP TABLE accounts",
+      "ALTER TABLE accounts_new RENAME TO accounts",
+      "CREATE UNIQUE INDEX idx_accounts_active_name ON accounts(normalized_name) WHERE is_archived = 0",
+      "CREATE INDEX idx_accounts_archived_name ON accounts(is_archived, name)",
+      `CREATE TABLE subscriptions_new (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        plan TEXT,
+        start_date TEXT NOT NULL,
+        recurring_amount_minor INTEGER NOT NULL CHECK (recurring_amount_minor > 0),
+        currency TEXT NOT NULL CHECK (currency IN ('CNY', 'USD', 'TWD', 'HKD', 'PHP', 'JPY', 'SGD', 'GBP')),
+        cycle TEXT NOT NULL CHECK (cycle IN ('month', 'year', 'custom')),
+        custom_days INTEGER CHECK (custom_days IS NULL OR (custom_days > 0 AND custom_days <= 366)),
+        next_billing_date TEXT,
+        reminder_days INTEGER NOT NULL DEFAULT 3 CHECK (reminder_days >= 0 AND reminder_days <= 60),
+        status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'paused', 'cancelled')),
+        website TEXT,
+        note TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        CHECK ((cycle = 'custom' AND custom_days IS NOT NULL) OR (cycle IN ('month', 'year') AND custom_days IS NULL))
+      )`,
+      `INSERT INTO subscriptions_new(id, name, plan, start_date, recurring_amount_minor, currency, cycle, custom_days, next_billing_date, reminder_days, status, website, note, created_at, updated_at, deleted_at)
+        SELECT id, name, plan, start_date, recurring_amount_minor, currency, cycle, custom_days, next_billing_date, reminder_days, status, website, note, created_at, updated_at, deleted_at
+        FROM subscriptions`,
+      "DROP TABLE subscriptions",
+      "ALTER TABLE subscriptions_new RENAME TO subscriptions",
+      "CREATE INDEX idx_subscriptions_status_next ON subscriptions(deleted_at, status, next_billing_date)",
+      "CREATE INDEX idx_subscriptions_name ON subscriptions(name)",
+      `CREATE TABLE subscription_payments_new (
+        id TEXT PRIMARY KEY,
+        subscription_id TEXT NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+        amount_minor INTEGER NOT NULL CHECK (amount_minor > 0),
+        currency TEXT NOT NULL CHECK (currency IN ('CNY', 'USD', 'TWD', 'HKD', 'PHP', 'JPY', 'SGD', 'GBP')),
+        local_date TEXT NOT NULL,
+        note TEXT,
+        payment_type TEXT NOT NULL CHECK (payment_type IN ('initial', 'renewal', 'manual')),
+        ledger_link_mode TEXT NOT NULL DEFAULT 'none' CHECK (ledger_link_mode IN ('none', 'existing', 'create')),
+        ledger_transaction_id TEXT REFERENCES transactions(id),
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        next_billing_date_before TEXT,
+        next_billing_date_after TEXT,
+        refunded_at TEXT
+      )`,
+      `INSERT INTO subscription_payments_new(id, subscription_id, amount_minor, currency, local_date, note, payment_type, ledger_link_mode, ledger_transaction_id, created_at, updated_at, deleted_at, next_billing_date_before, next_billing_date_after, refunded_at)
+        SELECT id, subscription_id, amount_minor, currency, local_date, note, payment_type, ledger_link_mode, ledger_transaction_id, created_at, updated_at, deleted_at, next_billing_date_before, next_billing_date_after, refunded_at
+        FROM subscription_payments`,
+      "DROP TABLE subscription_payments",
+      "ALTER TABLE subscription_payments_new RENAME TO subscription_payments",
+      "CREATE INDEX idx_subscription_payments_subscription_date ON subscription_payments(subscription_id, local_date)",
+      "CREATE UNIQUE INDEX idx_subscription_payments_ledger_transaction ON subscription_payments(ledger_transaction_id) WHERE ledger_transaction_id IS NOT NULL"
+    ]
   }
 ];

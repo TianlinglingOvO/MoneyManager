@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const transactionKindSchema = z.enum(["expense", "income"]);
-export const accountCurrencySchema = z.enum(["CNY", "USD", "USDT"]);
+export const accountCurrencySchema = z.enum(["CNY", "USD", "USDT", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"]);
 export const reportGrainSchema = z.enum(["day", "week", "month", "year"]);
 // 2.8.0 retired the porcelain and sage-ledger light themes; stored or cached values fold into warm-paper.
 const retiredLightPresets = new Set(["porcelain", "sage-ledger"]);
@@ -394,7 +394,7 @@ export const healthAcknowledgeSchema = z
   })
   .strict();
 
-export const matterCurrencySchema = z.enum(["CNY", "USD"]);
+export const matterCurrencySchema = z.enum(["CNY", "USD", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"]);
 export const matterStatusSchema = z.enum(["active", "paused", "cancelled"]);
 export const subscriptionCycleSchema = z.enum(["month", "year", "custom"]);
 export const ledgerLinkModeSchema = z.enum(["none", "existing", "create"]);

@@ -243,6 +243,7 @@
   }
   .mobile-header {
     background: color-mix(in srgb, var(--canvas) 90%, transparent);
+    border-bottom: 1px solid var(--line);
   }
   .brand--mobile strong {
     color: var(--ink);
@@ -285,6 +286,37 @@
     width: 44px;
     min-height: 44px;
     height: 44px;
+  }
+  .entry-sheet {
+    padding-top: 12px;
+  }
+  .entry-sheet__handle {
+    width: 42px;
+    height: 5px;
+    display: block;
+    margin: 0 auto 10px;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--muted) 50%, transparent);
+  }
+  .entry-sheet__actions {
+    background: var(--surface-card);
+  }
+  .kind-switch button,
+  .kind-pills button,
+  .segment-control button,
+  .grain-control button,
+  .category-picker button,
+  .date-shortcuts button,
+  .entry-fields input,
+  .entry-date-control > input {
+    min-height: 44px;
+  }
+  .category-picker button {
+    min-height: 70px;
+  }
+  .primary-button,
+  .secondary-button {
+    min-height: 44px;
   }
 }
 

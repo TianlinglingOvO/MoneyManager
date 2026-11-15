@@ -410,7 +410,7 @@ export function QuickEntry({ open, transaction, proposal, onClose, onConflict, o
             <small>{subtitle}</small>
             <h2 id="entry-title">{title}</h2>
           </div>
-          <button className="icon-button" onClick={requestClose} aria-label="关闭">
+          <button className="icon-button" onClick={requestClose} aria-label="关闭记账">
             <X size={21} />
           </button>
         </header>

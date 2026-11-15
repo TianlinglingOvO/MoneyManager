@@ -187,7 +187,17 @@ export abstract class AccountFunds extends FundsBase {
 
   summary(): FundsSummary {
     const accounts = this.listAccounts();
-    const currencyTotals: FundsSummary["currencyTotals"] = { CNY: 0, USD: 0, USDT: 0 };
+    const currencyTotals: FundsSummary["currencyTotals"] = {
+      CNY: 0,
+      USD: 0,
+      USDT: 0,
+      TWD: 0,
+      HKD: 0,
+      PHP: 0,
+      JPY: 0,
+      SGD: 0,
+      GBP: 0
+    };
     accounts.forEach((account) => {
       currencyTotals[account.currency] += account.balanceMinor;
     });

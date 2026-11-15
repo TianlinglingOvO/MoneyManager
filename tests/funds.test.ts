@@ -559,6 +559,137 @@ describe("轻量资金账户", () => {
     ).toThrow("币种必须相同");
   });
 
+  it("完整支持新增 6 种外币账户（TWD、HKD、PHP、JPY、SGD、GBP）的创建、流水记账、转账与多币种汇总", async () => {
+    const expense = expenseCategory(context);
+    const { current } = await activate();
+
+    const twd = current.services.funds.createAccount({
+      name: "台币账户",
+      icon: "台",
+      currency: "TWD",
+      openingBalanceMinor: 50_000,
+      aliases: []
+    });
+    const hkd = current.services.funds.createAccount({
+      name: "港币卡",
+      icon: "港",
+      currency: "HKD",
+      openingBalanceMinor: 20_000,
+      aliases: []
+    });
+    const php = current.services.funds.createAccount({
+      name: "比索钱包",
+      icon: "比",
+      currency: "PHP",
+      openingBalanceMinor: 30_000,
+      aliases: []
+    });
+    const jpy = current.services.funds.createAccount({
+      name: "日元账户",
+      icon: "日",
+      currency: "JPY",
+      openingBalanceMinor: 100_000,
+      aliases: []
+    });
+    const sgd = current.services.funds.createAccount({
+      name: "新币卡",
+      icon: "新",
+      currency: "SGD",
+      openingBalanceMinor: 15_000,
+      aliases: []
+    });
+    const gbp = current.services.funds.createAccount({
+      name: "英镑卡",
+      icon: "镑",
+      currency: "GBP",
+      openingBalanceMinor: 8_000,
+      aliases: []
+    });
+
+    expect(twd.currency).toBe("TWD");
+    expect(hkd.currency).toBe("HKD");
+    expect(php.currency).toBe("PHP");
+    expect(jpy.currency).toBe("JPY");
+    expect(sgd.currency).toBe("SGD");
+    expect(gbp.currency).toBe("GBP");
+
+    // 外币记账必须提供实际外币扣款金额
+    expect(() =>
+      context.repository.createTransaction(
+        transactionInput(expense.id, {
+          localDate: "2026-08-23",
+          amountMinor: 25_000,
+          accountId: jpy.id,
+          note: null
+        })
+      )
+    ).toThrow("实际账户金额");
+
+    // 正常记账：人民币金额与外币金额独立记录
+    const transaction = context.repository.createTransaction(
+      transactionInput(expense.id, {
+        localDate: "2026-08-23",
+        amountMinor: 25_000,
+        accountId: jpy.id,
+        accountAmountMinor: 5_000,
+        note: null
+      })
+    );
+    expect(transaction).toMatchObject({
+      amountMinor: 25_000,
+      accountAmountMinor: 5_000,
+      account: { currency: "JPY" }
+    });
+    expect(current.services.funds.getAccount(jpy.id).balanceMinor).toBe(95_000);
+
+    // 同币种转账
+    const jpy2 = current.services.funds.createAccount({
+      name: "日元现金",
+      icon: "钞",
+      currency: "JPY",
+      openingBalanceMinor: 10_000,
+      aliases: []
+    });
+    current.services.funds.createTransfer({
+      fromAccountId: jpy.id,
+      toAccountId: jpy2.id,
+      debitedMinor: 2_000,
+      creditedMinor: 2_000,
+      localDate: "2026-08-23",
+      note: "日元提现",
+      requestId: "transfer-jpy-001"
+    });
+    expect(current.services.funds.getAccount(jpy.id).balanceMinor).toBe(93_000);
+    expect(current.services.funds.getAccount(jpy2.id).balanceMinor).toBe(12_000);
+
+    // 跨币种转账拒绝
+    expect(() =>
+      current.services.funds.createTransfer({
+        fromAccountId: twd.id,
+        toAccountId: hkd.id,
+        debitedMinor: 1_000,
+        creditedMinor: 1_000,
+        localDate: "2026-08-23",
+        note: null,
+        requestId: "cross-twd-hkd"
+      })
+    ).toThrow("币种必须相同");
+
+    // 多币种汇总验证
+    const summary = current.services.funds.summary();
+    expect(summary.currencyTotals).toEqual({
+      CNY: 150_000,
+      USD: 0,
+      USDT: 0,
+      TWD: 50_000,
+      HKD: 20_000,
+      PHP: 30_000,
+      JPY: 105_000,
+      SGD: 15_000,
+      GBP: 8_000
+    });
+  });
+
   it("批量补账户先全量校验并原子提交，健康报告只返回一条聚合问题", async () => {
     const expense = expenseCategory(context);
     const baseline = context.repository.createTransaction(

@@ -54,11 +54,10 @@ export interface PeriodDefinition {
   isCurrentPeriod: boolean;
 }
 
-export function getPeriodDefinition(
-  grain: ReportGrain,
-  anchorKey: string,
-  todayKey = dateKey(new Date())
-): PeriodDefinition {
+export function getPeriodDefinition(grain: ReportGrain, anchorKey: string, todayKey: string): PeriodDefinition {
+  if (!todayKey) {
+    throw new Error("todayKey is required for period definition to prevent host timezone fallback");
+  }
   const anchor = parseISO(anchorKey);
   const today = parseISO(todayKey);
   let start: Date;
@@ -165,7 +164,7 @@ export function calculateFinanceReport(input: {
   grain: ReportGrain;
   anchor: string;
   kind: TransactionKind;
-  todayKey?: string;
+  todayKey: string;
 }): FinanceReport {
   const definition = getPeriodDefinition(input.grain, input.anchor, input.todayKey);
   const currentAll = input.transactions.filter(
@@ -246,7 +245,7 @@ export function calculateFinanceReport(input: {
   };
 }
 
-export function rangeForQuery(grain: ReportGrain, anchor: string, todayKey?: string): { start: string; end: string } {
+export function rangeForQuery(grain: ReportGrain, anchor: string, todayKey: string): { start: string; end: string } {
   const definition = getPeriodDefinition(grain, anchor, todayKey);
   return {
     start: definition.previous.start,

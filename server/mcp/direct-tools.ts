@@ -50,7 +50,7 @@ export function registerDirectTools(
     "direct_add_transaction",
     {
       description:
-        "在 direct 模式下立即新增账目。amount 始终是人民币账本金额；选择 USD/USDT 账户时必须另传 accountAmount。只有外币金额时必须询问人民币等值，不得查询或猜测汇率。",
+        "在 direct 模式下立即新增账目。amount 始终是人民币账本金额；选择外币账户时必须另传 accountAmount。只有外币金额时必须询问人民币等值，不得查询或猜测汇率。",
       inputSchema: {
         requestId,
         kind: z.enum(["expense", "income"]),
@@ -108,7 +108,7 @@ export function registerDirectTools(
     "direct_add_transactions_batch",
     {
       description:
-        "direct 模式下一次原子新增 1–20 笔账目。每笔 amount 都是明确的人民币账本金额；USD/USDT 账户还必须明确 accountAmount。缺少人民币等值时必须询问用户，不得查询或猜测汇率。",
+        "direct 模式下一次原子新增 1–20 笔账目。每笔 amount 都是明确的人民币账本金额；外币账户还必须明确 accountAmount。缺少人民币等值时必须询问用户，不得查询或猜测汇率。",
       inputSchema: {
         requestId,
         transactions: z

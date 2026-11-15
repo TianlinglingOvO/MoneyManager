@@ -7,6 +7,7 @@ import type { MattersRepository } from "../matters";
 import type { OpenClawControlService } from "../openclaw-control";
 import type { LedgerRepository } from "../repository";
 import type { Transaction } from "../../shared/types";
+import { accountCurrencySchema } from "../../shared/schemas";
 import { amountToMinor, directRequestId as requestId, textResult } from "./shared";
 
 interface FundsToolContext {
@@ -55,12 +56,13 @@ export function registerFundsTools(
   server.registerTool(
     "direct_create_account",
     {
-      description: "direct 模式下新建 CNY、USD 或 USDT 资金账户。名称与别名必须明确且不能与有效账户冲突。",
+      description:
+        "direct 模式下新建资金账户。支持 CNY、USD、USDT、TWD、HKD、PHP、JPY、SGD、GBP。名称与别名必须明确且不能与有效账户冲突。",
       inputSchema: {
         requestId,
         name: z.string().trim().min(1).max(40),
         icon: z.string().trim().min(1).max(8),
-        currency: z.enum(["CNY", "USD", "USDT"]).optional().default("CNY"),
+        currency: accountCurrencySchema.optional().default("CNY"),
         openingBalance: z.number().min(-1_000_000_000).max(1_000_000_000).default(0),
         aliases: z.array(z.string().trim().min(1).max(40)).max(20).optional().default([])
       }
@@ -108,7 +110,7 @@ export function registerFundsTools(
         expectedUpdatedAt: z.string().datetime(),
         name: z.string().trim().min(1).max(40).optional(),
         icon: z.string().trim().min(1).max(8).optional(),
-        currency: z.enum(["CNY", "USD", "USDT"]).optional(),
+        currency: accountCurrencySchema.optional(),
         aliases: z.array(z.string().trim().min(1).max(40)).max(20).optional()
       }
     },

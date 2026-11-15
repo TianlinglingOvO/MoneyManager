@@ -27,7 +27,9 @@ export const accounts = sqliteTable(
     name: text("name").notNull(),
     normalizedName: text("normalized_name").notNull(),
     icon: text("icon").notNull(),
-    currency: text("currency", { enum: ["CNY", "USD", "USDT"] })
+    currency: text("currency", {
+      enum: ["CNY", "USD", "USDT", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"]
+    })
       .notNull()
       .default("CNY"),
     openingBalanceMinor: integer("opening_balance_minor").notNull(),
@@ -301,7 +303,9 @@ export const subscriptions = sqliteTable(
     plan: text("plan"),
     startDate: text("start_date").notNull(),
     recurringAmountMinor: integer("recurring_amount_minor").notNull(),
-    currency: text("currency", { enum: ["CNY", "USD"] }).notNull(),
+    currency: text("currency", {
+      enum: ["CNY", "USD", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"]
+    }).notNull(),
     cycle: text("cycle", { enum: ["month", "year", "custom"] }).notNull(),
     customDays: integer("custom_days"),
     nextBillingDate: text("next_billing_date"),
@@ -329,7 +333,9 @@ export const subscriptionPayments = sqliteTable(
       .notNull()
       .references(() => subscriptions.id, { onDelete: "cascade" }),
     amountMinor: integer("amount_minor").notNull(),
-    currency: text("currency", { enum: ["CNY", "USD"] }).notNull(),
+    currency: text("currency", {
+      enum: ["CNY", "USD", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"]
+    }).notNull(),
     localDate: text("local_date").notNull(),
     note: text("note"),
     paymentType: text("payment_type", { enum: ["initial", "renewal", "manual"] }).notNull(),

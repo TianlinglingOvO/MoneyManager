@@ -152,7 +152,7 @@ describe("日期快捷操作", () => {
     const close = vi.fn();
     renderWithProviders(<QuickEntry open onClose={close} />);
 
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    fireEvent.click(screen.getByRole("button", { name: "关闭记账" }));
     expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
     await waitFor(() => expect(close).toHaveBeenCalledTimes(1));
   });
@@ -163,7 +163,7 @@ describe("日期快捷操作", () => {
     renderWithProviders(<QuickEntry open onClose={close} />);
 
     fireEvent.change(screen.getByLabelText("金额"), { target: { value: "8.80" } });
-    fireEvent.click(screen.getByRole("button", { name: "关闭" }));
+    fireEvent.click(screen.getByRole("button", { name: "关闭记账" }));
     expect(await screen.findByRole("alertdialog", { name: "放弃这次修改？" })).toBeInTheDocument();
     expect(close).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "放弃并关闭" }));

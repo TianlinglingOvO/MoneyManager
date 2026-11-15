@@ -632,6 +632,10 @@
   border-radius: 12px;
   background: var(--surface-control);
 }
+.borrower-picker__control:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .borrower-picker__control > svg {
   flex: 0 0 auto;
   color: var(--muted);

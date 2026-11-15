@@ -255,10 +255,9 @@ export abstract class MattersBase {
     if (input.accountId && this.funds) {
       const account = this.funds.getAccount(input.accountId, false);
       if (account.currency === "CNY") accountAmountMinor = undefined;
-      else if (account.currency === "USD" && currency === "USD" && accountAmountMinor === undefined)
-        accountAmountMinor = amountMinor;
+      else if (account.currency === currency && accountAmountMinor === undefined) accountAmountMinor = amountMinor;
     }
-    if (!ledgerAmount) throw new ConflictError("美元事项创建账目时必须填写实际人民币金额");
+    if (!ledgerAmount) throw new ConflictError("外币事项创建账目时必须填写实际人民币金额");
     const transaction = this.ledger.createTransaction(
       {
         kind: expectedKind,

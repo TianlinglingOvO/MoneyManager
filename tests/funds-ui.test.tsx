@@ -56,7 +56,17 @@ function summary(overrides: Partial<FundsSummary> = {}): FundsSummary {
     defaultFeeCategoryId: null,
     accounts: [account],
     ...overrides,
-    currencyTotals: overrides.currencyTotals ?? { CNY: overrides.totalMinor ?? 95_000, USD: 0, USDT: 0 }
+    currencyTotals: overrides.currencyTotals ?? {
+      CNY: overrides.totalMinor ?? 95_000,
+      USD: 0,
+      USDT: 0,
+      TWD: 0,
+      HKD: 0,
+      PHP: 0,
+      JPY: 0,
+      SGD: 0,
+      GBP: 0
+    }
   };
 }
 
@@ -602,5 +612,37 @@ describe("资金页面", () => {
     );
     fireEvent.popState(window);
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("新建账户表单支持全部 9 种货币，且资金首页正确汇总显示各外币余额", async () => {
+    const multiCurrencySummary = summary({
+      currencyTotals: {
+        CNY: 95_000,
+        USD: 10_000,
+        USDT: 0,
+        TWD: 50_000,
+        HKD: 0,
+        PHP: 0,
+        JPY: 100_000,
+        SGD: 0,
+        GBP: 8_000
+      }
+    });
+    vi.spyOn(api, "fundsSummary").mockResolvedValue(multiCurrencySummary);
+    vi.spyOn(api, "accounts").mockResolvedValue([account]);
+    vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
+    vi.spyOn(api, "transfers").mockResolvedValue([]);
+
+    renderPage();
+    const otherCurrencies = await screen.findByText(/其他币种：/);
+    expect(otherCurrencies).toHaveTextContent("US$100.00");
+    expect(otherCurrencies).toHaveTextContent("NT$500.00");
+    expect(otherCurrencies).toHaveTextContent("JP¥1,000.00");
+    expect(otherCurrencies).toHaveTextContent("£80.00");
+
+    fireEvent.click(screen.getByRole("button", { name: "新增账户" }));
+    const currencySelect = screen.getByLabelText(/币种/) as HTMLSelectElement;
+    const options = Array.from(currencySelect.options).map((opt) => opt.value);
+    expect(options).toEqual(["CNY", "USD", "USDT", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"]);
   });
 });

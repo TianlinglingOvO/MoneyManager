@@ -575,6 +575,34 @@
   .proposal-list {
     grid-template-columns: 1fr;
   }
+  .entry-sheet {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    max-height: 92dvh;
+    padding: 20px 16px calc(18px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+  }
+  .modal-backdrop {
+    padding: 0;
+    align-items: end;
+  }
+  .small-dialog {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    padding: 20px 16px calc(20px + env(safe-area-inset-bottom));
+    border-radius: 24px 24px 0 0;
+  }
+  .color-picker button,
+  .color-picker input {
+    width: 44px;
+    height: 44px;
+  }
 }
 
 @media (max-width: 680px) {
@@ -873,8 +901,8 @@
   }
   .color-picker button,
   .color-picker input {
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
   }
   .backup-status-grid {
     grid-template-columns: 1fr;

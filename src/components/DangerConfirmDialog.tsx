@@ -125,7 +125,7 @@ export function DangerConfirmDialog({
             type="button"
             onClick={() => requestClose()}
             disabled={isPending}
-            aria-label="关闭"
+            aria-label="关闭确认"
           >
             <X size={20} />
           </button>

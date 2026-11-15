@@ -9,23 +9,9 @@ import { SubscriptionsTab } from "./matters/SubscriptionsTab";
 
 type MatterTab = "loans" | "subscriptions" | "plans";
 
-function parseMatterTab(value: string | null): MatterTab {
-  return value === "subscriptions" || value === "plans" ? value : "loans";
-}
-
 export function MattersPage() {
   const { today } = useLedgerClock();
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab = parseMatterTab(searchParams.get("tab"));
-  const setTab = (value: MatterTab) => {
-    if (value === "plans") {
-      const next = new URLSearchParams(searchParams);
-      next.set("tab", "plans");
-      setSearchParams(next, { replace: true });
-      return;
-    }
-    setSearchParams({ tab: value }, { replace: true });
-  };
   const subscriptionSummaryQuery = useQuery({
     queryKey: ["matters", "subscriptions", "badge"],
     queryFn: api.subscriptionSummary,
@@ -38,6 +24,20 @@ export function MattersPage() {
   });
   const attentionCount = subscriptionSummaryQuery.data?.attentionCount ?? 0;
   const planAttentionCount = planSummaryQuery.data?.attentionCount ?? 0;
+
+  const rawTab = searchParams.get("tab");
+  const fallbackTab: MatterTab = attentionCount > 0 ? "subscriptions" : planAttentionCount > 0 ? "plans" : "loans";
+  const tab: MatterTab = rawTab === "subscriptions" || rawTab === "plans" || rawTab === "loans" ? rawTab : fallbackTab;
+
+  const setTab = (value: MatterTab) => {
+    if (value === "plans") {
+      const next = new URLSearchParams(searchParams);
+      next.set("tab", "plans");
+      setSearchParams(next, { replace: true });
+      return;
+    }
+    setSearchParams({ tab: value }, { replace: true });
+  };
   return (
     <div className="page matters-page">
       <header className="page-heading page-heading--row">

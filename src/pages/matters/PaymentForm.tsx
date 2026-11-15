@@ -7,7 +7,7 @@ import { api } from "../../api";
 import { BottomSheet } from "../../components/BottomSheet";
 import { useDirtyCheck } from "../../form-state";
 import { amountInputValue, parseAmountMinor } from "../../utils";
-import { FundsAccountField, LedgerLinkFields } from "./shared";
+import { FundsAccountField, LedgerLinkFields, matterCurrencies } from "./shared";
 
 /** Preview of where a recorded renewal moves the billing date; the server applies the same rule. */
 function nextBillingDateAfterPayment(subscription: Subscription, today: string): string {
@@ -56,11 +56,12 @@ export function PaymentForm({
       if (!subscription) throw new Error("没有选择订阅");
       const amountMinor = parseAmountMinor(amount);
       if (!amountMinor) throw new Error("请输入有效付款金额");
-      const actualLedgerAmount = currency === "USD" ? parseAmountMinor(actualCny) : amountMinor;
+      const actualLedgerAmount =
+        currency !== "CNY" ? parseAmountMinor(actualCny || (linkMode === "create" ? linkAmount : "")) : amountMinor;
       const accountAmountMinor =
         selectedAccount?.currency === "CNY"
           ? undefined
-          : selectedAccount?.currency === "USD" && currency === "USD"
+          : selectedAccount?.currency === currency
             ? amountMinor
             : parseAmountMinor(accountAmount);
       if ((fundsRequired || linkMode === "create") && !linkCategory) throw new Error("请选择订阅支出的分类");
@@ -163,12 +164,15 @@ export function PaymentForm({
                 setAccountAmount("");
               }}
             >
-              <option value="USD">USD 美元</option>
-              <option value="CNY">CNY 人民币</option>
+              {matterCurrencies.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
             </select>
           </label>
         </div>
-        {currency === "USD" && (
+        {currency !== "CNY" && (
           <label className="matter-field">
             <span>
               实际扣款人民币 <small>用于账单</small>
@@ -221,10 +225,10 @@ export function PaymentForm({
             />
             {selectedAccount &&
               selectedAccount.currency !== "CNY" &&
-              (selectedAccount.currency === "USD" && currency === "USD" ? (
+              (selectedAccount.currency === currency ? (
                 <label className="matter-field">
                   <span>
-                    实际扣款 USD <small>与付款金额一致</small>
+                    实际扣款 {selectedAccount.currency} <small>与付款金额一致</small>
                   </span>
                   <input readOnly value={amount} />
                 </label>

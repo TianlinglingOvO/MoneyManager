@@ -68,7 +68,7 @@ interface AccountFieldsProps {
   kind: TransactionKind;
   accountId: string;
   onAccountChange: (accountId: string) => void;
-  /** The real foreign debit or credit; required for USD/USDT accounts and never derived from a rate. */
+  /** The real foreign debit or credit; required for foreign-currency accounts and never derived from a rate. */
   accountAmount: string;
   onAccountAmountChange: (value: string) => void;
   selectedAccount: Account | undefined;

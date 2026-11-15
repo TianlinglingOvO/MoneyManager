@@ -21,7 +21,7 @@ import { AppError } from "../errors";
 import { transactionsCsv } from "../exports";
 import { ledgerDate } from "../ledger-date";
 import type { AppContext } from "../services";
-import { idempotencyKey, routeId, sendCsv } from "./http";
+import { idempotencyKey, queryFlag, routeId, sendCsv } from "./http";
 
 /** Categories, transactions, finance reports and OpenClaw proposals awaiting confirmation. */
 export function attachLedgerRoutes(app: Express, { config, services }: AppContext): void {
@@ -29,7 +29,7 @@ export function attachLedgerRoutes(app: Express, { config, services }: AppContex
 
   app.get("/api/v1/categories", (request, response) => {
     const kind = request.query.kind ? z.enum(["expense", "income"]).parse(request.query.kind) : undefined;
-    const includeArchived = request.query.includeArchived === "true";
+    const includeArchived = queryFlag(request.query.includeArchived);
     response.json({ data: repository.listCategories(kind, includeArchived) });
   });
 

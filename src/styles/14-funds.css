@@ -679,6 +679,10 @@
   font-size: var(--text-caption);
   font-weight: 700;
 }
+.account-picker__search:focus-within {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
 .account-picker__trigger,
 .account-picker__option {
   width: 100%;
@@ -843,7 +847,7 @@
 }
 
 .funds-activation-row {
-  grid-template-columns: 54px minmax(160px, 1fr) minmax(120px, 0.45fr) minmax(180px, 0.8fr) 44px;
+  grid-template-columns: 54px minmax(160px, 1fr) minmax(144px, 0.55fr) minmax(180px, 0.8fr) 44px;
 }
 .funds-activation-row .funds-currency-field select {
   width: 100%;
@@ -857,7 +861,7 @@
 
 @media (max-width: 900px) {
   .funds-activation-row {
-    grid-template-columns: 48px minmax(0, 1fr) 124px 44px;
+    grid-template-columns: 48px minmax(0, 1fr) 148px 44px;
     align-items: center;
   }
   .funds-activation-row > label {

@@ -5,7 +5,7 @@
   z-index: 100;
   display: grid;
   place-items: center;
-  padding: 18px;
+  padding: 32px;
   background: var(--modal-backdrop);
   backdrop-filter: blur(8px);
   animation: fade-in 0.18s ease;
@@ -18,7 +18,9 @@
 .entry-sheet {
   position: relative;
   width: min(620px, 100%);
-  max-height: calc(100vh - 36px);
+  max-height: calc(100dvh - 64px);
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   overflow: auto;
   padding: 24px;
   border: 1px solid var(--line);

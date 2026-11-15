@@ -40,13 +40,7 @@ export function AccountForm({
     : isDefault
       ? "默认收支账户不能更换币种。"
       : "已有资金流水或业务引用的账户不能更换币种。";
-  const isDirty =
-    name !== (account?.name ?? "") ||
-    icon !== (account?.icon ?? "账") ||
-    currency !== (account?.currency ?? "CNY") ||
-    aliases !== (account?.aliases.join("、") ?? "") ||
-    (account ? balanceChanged : balance !== "") ||
-    Boolean(account && !account.isUnused && balanceChanged && (balanceDate !== today || balanceNote.trim()));
+  const dirty = useDirtyCheck({ name, icon, currency, balance, balanceDate, balanceNote, aliases });
   const save = useMutation({
     mutationFn: () => {
       if (!name.trim()) throw new Error("账户名称不能为空");
@@ -100,7 +94,7 @@ export function AccountForm({
       title={account ? "编辑资金账户" : "新增资金账户"}
       closeLabel="关闭账户编辑"
       onClose={onClose}
-      dirty={isDirty}
+      dirty={dirty}
       discardDescription="当前账户修改尚未保存，关闭后会丢失。"
       busy={save.isPending}
       className="funds-sheet"

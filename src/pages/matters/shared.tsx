@@ -10,13 +10,35 @@ export function listOf<T>(value: T[] | { items?: T[] } | undefined): T[] {
   return Array.isArray(value) ? value : (value?.items ?? []);
 }
 
+export const matterCurrencies: ReadonlyArray<{ value: MatterCurrency; label: string }> = [
+  { value: "CNY", label: "CNY 人民币" },
+  { value: "USD", label: "USD 美元" },
+  { value: "TWD", label: "TWD 新台币" },
+  { value: "HKD", label: "HKD 港元" },
+  { value: "PHP", label: "PHP 菲律宾比索" },
+  { value: "JPY", label: "JPY 日元" },
+  { value: "SGD", label: "SGD 新加坡元" },
+  { value: "GBP", label: "GBP 英镑" }
+];
+
+const matterCurrencySymbols: Record<MatterCurrency, string> = {
+  CNY: "¥",
+  USD: "$",
+  TWD: "NT$",
+  HKD: "HK$",
+  PHP: "₱",
+  JPY: "JP¥",
+  SGD: "S$",
+  GBP: "£"
+};
+
 export function amountText(amountMinor: number, currency: MatterCurrency): string {
-  return new Intl.NumberFormat(currency === "CNY" ? "zh-CN" : "en-US", {
-    style: "currency",
-    currency,
+  const sign = amountMinor < 0 ? "−" : "";
+  const formatted = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2
-  }).format(amountMinor / 100);
+  }).format(Math.abs(amountMinor) / 100);
+  return `${sign}${matterCurrencySymbols[currency]}${formatted}`;
 }
 
 export function dateLabel(value: string): string {
@@ -96,7 +118,7 @@ export function LedgerLinkFields({
       )}
       {mode === "create" && (
         <div className="matter-link-create-fields">
-          {currency === "USD" && (
+          {currency !== "CNY" && (
             <label className="matter-field">
               <span>
                 实际扣款人民币 <small>必填</small>
@@ -109,7 +131,7 @@ export function LedgerLinkFields({
               />
             </label>
           )}
-          {currency !== "USD" && (
+          {currency === "CNY" && (
             <label className="matter-field">
               <span>账目金额</span>
               <input

@@ -113,7 +113,7 @@ export function FundsPage() {
     }
     if (movement.sourceType === "loan" || movement.sourceType === "loan_repayment") navigate("/matters?tab=loans");
   };
-  const otherCurrencyBalances = (["USD", "USDT"] as const)
+  const otherCurrencyBalances = (["USD", "USDT", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"] as const)
     .filter((currency) => (summaryQuery.data?.currencyTotals[currency] ?? 0) !== 0)
     .map((currency) => formatAccountBalance(summaryQuery.data!.currencyTotals[currency], currency));
   const archive = useMutation({

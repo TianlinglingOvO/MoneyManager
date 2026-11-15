@@ -340,7 +340,7 @@ export abstract class TransactionLedger extends CategoryLedger {
     return items;
   }
 
-  getFinanceReport(grain: ReportGrain, anchor: string, kind: TransactionKind, todayKey?: string): FinanceReport {
+  getFinanceReport(grain: ReportGrain, anchor: string, kind: TransactionKind, todayKey: string): FinanceReport {
     const range = rangeForQuery(grain, anchor, todayKey);
     const transactions = this.listTransactions({
       start: range.start,

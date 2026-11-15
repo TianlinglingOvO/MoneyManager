@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { matterCurrencySchema } from "../../shared/schemas";
 import { appendLinkedTransaction, matterToolKit, type MatterSnapshot, type MatterToolContext } from "./matter-shared";
 import { amountToMinor, directRequestId as requestId, textResult } from "./shared";
 
@@ -18,7 +19,7 @@ export function registerSubscriptionTools(server: McpServer, context: MatterTool
         plan: z.string().max(100).nullable().optional(),
         startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
         amount,
-        currency: z.enum(["CNY", "USD"]),
+        currency: matterCurrencySchema,
         cycle: z.enum(["month", "year", "custom"]),
         customDays: z.number().int().min(1).max(366).optional().nullable(),
         nextBillingDate: z
@@ -104,7 +105,7 @@ export function registerSubscriptionTools(server: McpServer, context: MatterTool
           .regex(/^\d{4}-\d{2}-\d{2}$/)
           .optional(),
         amount: amount.optional(),
-        currency: z.enum(["CNY", "USD"]).optional(),
+        currency: matterCurrencySchema.optional(),
         cycle: z.enum(["month", "year", "custom"]).optional(),
         customDays: z.number().int().min(1).max(366).nullable().optional(),
         nextBillingDate: z
@@ -226,7 +227,7 @@ export function registerSubscriptionTools(server: McpServer, context: MatterTool
     requestId,
     subscriptionId: z.string().uuid(),
     amount,
-    currency: z.enum(["CNY", "USD"]),
+    currency: matterCurrencySchema,
     localDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     note: z.string().max(240).nullable().optional(),
     paymentType: z.enum(["initial", "renewal", "manual"]).optional(),
@@ -284,7 +285,7 @@ export function registerSubscriptionTools(server: McpServer, context: MatterTool
         paymentId: z.string().uuid(),
         expectedUpdatedAt,
         amount: amount.optional(),
-        currency: z.enum(["CNY", "USD"]).optional(),
+        currency: matterCurrencySchema.optional(),
         localDate: z
           .string()
           .regex(/^\d{4}-\d{2}-\d{2}$/)

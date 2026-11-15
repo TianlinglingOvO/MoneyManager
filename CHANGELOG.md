@@ -2,6 +2,17 @@
 
 All notable SMB changes are recorded here. The version in `package.json` is canonical.
 
+## 2.11.0 — 2026-11-15
+
+### Features & Currencies
+
+- Migration 13 (`support_additional_currencies`) expands account currencies to 9 (`CNY`, `USD`, `USDT`, `TWD`, `HKD`, `PHP`, `JPY`, `SGD`, `GBP`) and subscription currencies to 8 (`CNY`, `USD`, `TWD`, `HKD`, `PHP`, `JPY`, `SGD`, `GBP`), with per-currency summaries, explicit currency prefixes (`NT$`, `HK$`, `₱`, `JP¥`, `S$`, `£`), and foreign-currency CNY settlement handling.
+
+### Fixes & Alignment
+
+- Enforced strict `todayKey` validation in `server/periods.ts` and ledger-timezone daily backup scheduling (`isDue`) in `server/backup.ts`, and adopted `queryFlag` boolean parsing on `/api/v1/categories`.
+- Aligned Matters default tab priority fallback (`subscriptions` → `plans` → `loans`), added `useDirtyCheck` discard prompts to `AccountForm`, refined content-specific dialog close `aria-label`s, ensured 44px mobile touch targets and keyboard focus rings across styles, and added `GEMINI.md` alongside documentation updates.
+
 ## 2.10.2 — 2026-11-13
 
 ### Fixes

@@ -250,7 +250,17 @@ describe("编辑弹窗中的全额退款", () => {
     defaultIncomeAccountId: accountId,
     defaultFeeCategoryId: null,
     accounts: [],
-    currencyTotals: { CNY: 10_000, USD: 0, USDT: 0 }
+    currencyTotals: {
+      CNY: 10_000,
+      USD: 0,
+      USDT: 0,
+      TWD: 0,
+      HKD: 0,
+      PHP: 0,
+      JPY: 0,
+      SGD: 0,
+      GBP: 0
+    }
   };
   const transaction: Transaction = {
     id: "33333333-3333-4333-8333-333333333333",

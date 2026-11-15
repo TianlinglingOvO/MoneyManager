@@ -6,7 +6,7 @@ import { api } from "../../api";
 import { BottomSheet } from "../../components/BottomSheet";
 import { useDirtyCheck } from "../../form-state";
 import { amountInputValue, parseAmountMinor } from "../../utils";
-import { FundsAccountField } from "./shared";
+import { FundsAccountField, matterCurrencies } from "./shared";
 
 export function SubscriptionForm({
   open,
@@ -71,12 +71,12 @@ export function SubscriptionForm({
       const firstPayment = parseAmountMinor(initialPrice);
       if (initialFundsRequired && !initialCategory) throw new Error("请选择首期订阅支出分类");
       if (initialFundsRequired && !selectedInitialAccount) throw new Error("请选择首期扣款账户");
-      const initialLedgerAmount = currency === "USD" ? parseAmountMinor(initialActualCny) : firstPayment;
+      const initialLedgerAmount = currency !== "CNY" ? parseAmountMinor(initialActualCny) : firstPayment;
       if (initialFundsRequired && !initialLedgerAmount) throw new Error("请填写首期实际人民币扣款金额");
       const initialAccountAmountMinor =
         selectedInitialAccount?.currency === "CNY"
           ? undefined
-          : selectedInitialAccount?.currency === "USD" && currency === "USD"
+          : selectedInitialAccount?.currency === currency
             ? firstPayment
             : parseAmountMinor(initialAccountAmount);
       if (initialFundsRequired && selectedInitialAccount?.currency !== "CNY" && !initialAccountAmountMinor)
@@ -190,8 +190,11 @@ export function SubscriptionForm({
                 setInitialAccountAmount("");
               }}
             >
-              <option value="USD">USD 美元</option>
-              <option value="CNY">CNY 人民币</option>
+              {matterCurrencies.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
             </select>
           </label>
         </div>
@@ -204,7 +207,7 @@ export function SubscriptionForm({
               inputMode="decimal"
               value={initialPrice}
               onChange={(event) => setInitialPrice(event.target.value.replace(/[^\d.]/g, ""))}
-              placeholder={currency === "USD" ? "5.00" : ""}
+              placeholder={currency !== "CNY" ? "5.00" : ""}
             />
           </label>
           <label className="matter-field">
@@ -221,7 +224,7 @@ export function SubscriptionForm({
         {initialFundsRequired && (
           <>
             <div className="matter-form-grid">
-              {currency === "USD" && (
+              {currency !== "CNY" && (
                 <label className="matter-field">
                   <span>首期实际扣款人民币</span>
                   <input
@@ -256,10 +259,10 @@ export function SubscriptionForm({
             />
             {selectedInitialAccount &&
               selectedInitialAccount.currency !== "CNY" &&
-              (selectedInitialAccount.currency === "USD" && currency === "USD" ? (
+              (selectedInitialAccount.currency === currency ? (
                 <label className="matter-field">
                   <span>
-                    首期实际扣款 USD <small>与首期价格一致</small>
+                    首期实际扣款 {selectedInitialAccount.currency} <small>与首期价格一致</small>
                   </span>
                   <input readOnly value={initialPrice} />
                 </label>

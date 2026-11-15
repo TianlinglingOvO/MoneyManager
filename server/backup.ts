@@ -5,6 +5,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import type { AppConfig } from "./config";
 import { AppError } from "./errors";
+import { ledgerDate, ledgerDateTime } from "./ledger-date";
 import type { LedgerRepository } from "./repository";
 import type { BackupCheckStatus } from "../shared/types";
 
@@ -177,12 +178,19 @@ export class BackupService {
     }
   }
 
+  isDue(now = new Date()): boolean {
+    const { date: today, time } = ledgerDateTime(this.config.timezone, now);
+    const hours = Number.parseInt(time.slice(0, 2), 10);
+    if (hours < 3) return false;
+    const last = this.status().lastSuccessAt;
+    if (last && ledgerDate(this.config.timezone, new Date(last)) === today) return false;
+    return true;
+  }
+
   startDailyScheduler(): NodeJS.Timeout {
     const runIfDue = async () => {
       const now = new Date();
-      if (now.getHours() < 3) return;
-      const last = this.status().lastSuccessAt;
-      if (last && new Date(last).toDateString() === now.toDateString()) return;
+      if (!this.isDue(now)) return;
       try {
         this.repository.purgeExpiredTrash();
         await this.createBackup();

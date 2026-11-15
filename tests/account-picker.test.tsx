@@ -46,5 +46,24 @@ describe("AccountPicker", () => {
   it("把负余额的符号放在币种符号之前", () => {
     expect(formatAccountBalance(-2_500, "USD")).toBe("−US$25.00");
     expect(formatAccountBalance(-2_500, "USDT")).toBe("−25.00 USDT");
+    expect(formatAccountBalance(-2_500, "TWD")).toBe("−NT$25.00");
+    expect(formatAccountBalance(-2_500, "HKD")).toBe("−HK$25.00");
+    expect(formatAccountBalance(-2_500, "PHP")).toBe("−₱25.00");
+    expect(formatAccountBalance(-2_500, "JPY")).toBe("−JP¥25.00");
+    expect(formatAccountBalance(-2_500, "SGD")).toBe("−S$25.00");
+    expect(formatAccountBalance(-2_500, "GBP")).toBe("−£25.00");
+    expect(formatAccountBalance(-2_500, "CNY")).toBe("−¥25.00");
+  });
+
+  it("正确格式化所有支持币种的正向余额", () => {
+    expect(formatAccountBalance(123_456, "CNY")).toBe("¥1,234.56");
+    expect(formatAccountBalance(123_456, "USD")).toBe("US$1,234.56");
+    expect(formatAccountBalance(123_456, "USDT")).toBe("1,234.56 USDT");
+    expect(formatAccountBalance(123_456, "TWD")).toBe("NT$1,234.56");
+    expect(formatAccountBalance(123_456, "HKD")).toBe("HK$1,234.56");
+    expect(formatAccountBalance(123_456, "PHP")).toBe("₱1,234.56");
+    expect(formatAccountBalance(123_456, "JPY")).toBe("JP¥1,234.56");
+    expect(formatAccountBalance(123_456, "SGD")).toBe("S$1,234.56");
+    expect(formatAccountBalance(123_456, "GBP")).toBe("£1,234.56");
   });
 });

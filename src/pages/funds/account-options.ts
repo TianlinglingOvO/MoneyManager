@@ -3,7 +3,13 @@ import type { AccountCurrency } from "@shared/types";
 export const accountCurrencies: Array<{ value: AccountCurrency; label: string }> = [
   { value: "CNY", label: "CNY 人民币" },
   { value: "USD", label: "USD 美元" },
-  { value: "USDT", label: "USDT 泰达币" }
+  { value: "USDT", label: "USDT 泰达币" },
+  { value: "TWD", label: "TWD 新台币" },
+  { value: "HKD", label: "HKD 港元" },
+  { value: "PHP", label: "PHP 菲律宾比索" },
+  { value: "JPY", label: "JPY 日元" },
+  { value: "SGD", label: "SGD 新加坡元" },
+  { value: "GBP", label: "GBP 英镑" }
 ];
 
 /** Suggested accounts on the activation screen; the user can rename, remove or add to them. */

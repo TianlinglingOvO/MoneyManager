@@ -33,9 +33,27 @@ function formattedNumber(amountMinor: number): string {
 export function formatAccountBalance(amountMinor: number, currency: AccountCurrency = "CNY"): string {
   const sign = amountMinor < 0 ? "−" : "";
   const amount = formattedNumber(Math.abs(amountMinor));
-  if (currency === "USD") return `${sign}US$${amount}`;
-  if (currency === "USDT") return `${sign}${amount} USDT`;
-  return `${sign}¥${amount}`;
+  switch (currency) {
+    case "USD":
+      return `${sign}US$${amount}`;
+    case "USDT":
+      return `${sign}${amount} USDT`;
+    case "TWD":
+      return `${sign}NT$${amount}`;
+    case "HKD":
+      return `${sign}HK$${amount}`;
+    case "PHP":
+      return `${sign}₱${amount}`;
+    case "JPY":
+      return `${sign}JP¥${amount}`;
+    case "SGD":
+      return `${sign}S$${amount}`;
+    case "GBP":
+      return `${sign}£${amount}`;
+    case "CNY":
+    default:
+      return `${sign}¥${amount}`;
+  }
 }
 
 export function AccountPicker({

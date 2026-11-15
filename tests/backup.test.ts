@@ -58,4 +58,33 @@ describe("SQLite 备份", () => {
       remote: { state: "failed" }
     });
   });
+
+  it("每日备份调度器根据账本时区判定执行时机与当日去重", () => {
+    context.config.timezone = "America/New_York"; // UTC-4 in summer
+    const service = new BackupService(context.database, context.repository, context.config);
+
+    // 2026-08-05 05:00 UTC -> 纽约时间 01:00 (hours < 3)，不应触发
+    expect(service.isDue(new Date("2026-08-05T05:00:00.000Z"))).toBe(false);
+
+    // 2026-08-05 08:00 UTC -> 纽约时间 04:00 (hours >= 3)，且无上次执行记录，应触发
+    expect(service.isDue(new Date("2026-08-05T08:00:00.000Z"))).toBe(true);
+
+    // 模拟上次成功备份发生在纽约时间的 2026-08-04 晚上（UTC 2026-08-05T02:00:00Z，纽约时间 2026-08-04 22:00）
+    context.database
+      .prepare(
+        "INSERT INTO settings(key, value, updated_at) VALUES ('backup.lastSuccessAt', '2026-08-05T02:00:00.000Z', '2026-08-05T02:00:00.000Z')"
+      )
+      .run();
+    // 此时在纽约时间 2026-08-05 04:00:00 (UTC 08:00:00)，由于账本日期为 2026-08-05，不同于上次的 2026-08-04，应判定为 due
+    expect(service.isDue(new Date("2026-08-05T08:00:00.000Z"))).toBe(true);
+
+    // 更新上次成功时间为同一账本日期（纽约时间 2026-08-05 04:00，UTC 08:00）
+    context.database
+      .prepare(
+        "UPDATE settings SET value = '2026-08-05T08:00:00.000Z', updated_at = '2026-08-05T08:00:00.000Z' WHERE key = 'backup.lastSuccessAt'"
+      )
+      .run();
+    // 之后在纽约时间 2026-08-05 10:00 (UTC 14:00)，同一账本日期不应再次触发
+    expect(service.isDue(new Date("2026-08-05T14:00:00.000Z"))).toBe(false);
+  });
 });

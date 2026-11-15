@@ -202,6 +202,74 @@ describe("财务事项 API", () => {
     );
   });
 
+  it("支持新增外币（如 JPY）订阅、自动匹配外币扣款账户金额与多币种汇总", async () => {
+    const expense = expenseCategory(context);
+    const created = createApp(context.config, context.database);
+    context.repository.attachFundsService(created.services.funds);
+
+    const activated = await request(created.app)
+      .post("/api/v1/funds/activate")
+      .set("Idempotency-Key", "sub-jpy-activate")
+      .send({
+        accounts: [{ name: "微信", icon: "微", openingBalanceMinor: 100_000 }],
+        defaultExpenseAccountName: "微信",
+        defaultIncomeAccountName: "微信"
+      })
+      .expect(201);
+    const startedOn = activated.body.data.startedOn as string;
+    const jpyAccount = created.services.funds.createAccount({
+      name: "日元卡",
+      icon: "日",
+      currency: "JPY",
+      openingBalanceMinor: 50_000,
+      aliases: []
+    });
+
+    const sub = await request(created.app)
+      .post("/api/v1/subscriptions")
+      .send({
+        name: "日本服务器",
+        startDate: startedOn,
+        recurringAmountMinor: 1_000,
+        currency: "JPY",
+        cycle: "month",
+        nextBillingDate: startedOn
+      })
+      .expect(201);
+    expect(sub.body.data.currency).toBe("JPY");
+
+    const payment = await request(created.app)
+      .post(`/api/v1/subscriptions/${sub.body.data.id}/payments`)
+      .send({
+        amountMinor: 1_000,
+        currency: "JPY",
+        localDate: startedOn,
+        paymentType: "renewal",
+        ledgerLink: {
+          mode: "create",
+          categoryId: expense.id,
+          ledgerAmountMinor: 5_000,
+          accountId: jpyAccount.id
+        }
+      })
+      .expect(201);
+
+    expect(payment.body.data.ledgerLink.mode).toBe("create");
+    const tx = context.repository.getTransaction(payment.body.data.ledgerLink.transactionId);
+    expect(tx).toMatchObject({
+      amountMinor: 5_000,
+      accountAmountMinor: 1_000,
+      account: { currency: "JPY" }
+    });
+    expect(created.services.funds.getAccount(jpyAccount.id).balanceMinor).toBe(49_000);
+
+    const summary = await request(created.app).get("/api/v1/subscriptions/summary").expect(200);
+    expect(summary.body.data.currencies).toEqual(expect.arrayContaining([{ currency: "JPY", amountMinor: 1_000 }]));
+    expect(summary.body.data.monthlyEquivalent).toEqual(
+      expect.arrayContaining([{ currency: "JPY", amountMinor: 1_000 }])
+    );
+  });
+
   it("完整导出不会在 100 项处截断", () => {
     const { services } = createApp(context.config, context.database);
     for (let index = 0; index < 101; index += 1) {
@@ -448,5 +516,34 @@ describe("财务事项 API", () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it("续费付款时若缺失 nextBillingDate 能安全使用 startDate 或 today 计算下一账期", async () => {
+    const app = createApp(context.config, context.database).app;
+    const sub = await request(app)
+      .post("/api/v1/subscriptions")
+      .send({
+        name: "测试防御订阅",
+        startDate: "2026-08-01",
+        recurringAmountMinor: 1_500,
+        currency: "CNY",
+        cycle: "month"
+      })
+      .expect(201);
+
+    context.database.prepare("UPDATE subscriptions SET next_billing_date = NULL WHERE id = ?").run(sub.body.data.id);
+
+    const payment = await request(app)
+      .post(`/api/v1/subscriptions/${sub.body.data.id}/payments`)
+      .send({
+        amountMinor: 1_500,
+        currency: "CNY",
+        localDate: "2026-08-01",
+        paymentType: "renewal"
+      })
+      .expect(201);
+
+    expect(payment.body.data.nextBillingDateBefore).toBe("2026-08-01");
+    expect(payment.body.data.nextBillingDateAfter).toBe("2026-09-01");
   });
 });

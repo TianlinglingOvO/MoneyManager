@@ -60,7 +60,7 @@ export function InsightsOverview({
 
   // Foreign balances are listed next to the CNY total, never converted into it.
   const otherFunds = funds
-    ? (["USD", "USDT"] as const)
+    ? (["USD", "USDT", "TWD", "HKD", "PHP", "JPY", "SGD", "GBP"] as const)
         .filter((currency) => funds.currencyTotals[currency] !== 0)
         .map((currency) => formatAccountBalance(funds.currencyTotals[currency], currency))
     : [];
