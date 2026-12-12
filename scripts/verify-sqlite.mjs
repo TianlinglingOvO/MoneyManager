@@ -1,5 +1,6 @@
 import { DatabaseSync } from "node:sqlite";
 import path from "node:path";
+import { sqliteChecks } from "./sqlite-backup.mjs";
 
 const input = process.argv[2];
 if (!input) {
@@ -11,9 +12,8 @@ const databasePath = path.resolve(input);
 let database;
 try {
   database = new DatabaseSync(databasePath, { readOnly: true });
-  const integrity = database.prepare("PRAGMA integrity_check").get();
-  const foreignKeys = database.prepare("PRAGMA foreign_key_check").all();
-  if (integrity.integrity_check !== "ok" || foreignKeys.length > 0) {
+  const { integrity, foreignKeyIssues } = sqliteChecks(database);
+  if (integrity !== "ok" || foreignKeyIssues !== 0) {
     console.error("failed");
     process.exitCode = 1;
   } else {

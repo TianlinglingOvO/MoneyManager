@@ -7,7 +7,7 @@
 需要 Node.js 22 或更高版本。
 
 ```bash
-npm install
+npm ci
 cp .env.example .env     # 默认 AUTH_MODE=disabled，只监听本机
 npm run dev              # API 在 8788，Vite 在 5173
 ```
@@ -61,3 +61,4 @@ npm run build    # 字体 → 类型检查 → Vite 构建 → 打包服务端
 - 提交信息用祈使句英文，例如 `Refine insights navigation`。
 - PR 说明里写清：行为或数据上的变化、如何验证、是否涉及迁移或配置，以及界面截图。
 - 版本号只在 `package.json` 维护：修复递增补丁版本，向后兼容的新功能递增次版本。
+- 部署与发布的变更在 macOS、Linux、Windows 上跑 CI。合并审查通过的 PR 后可按 [发布流程](docs/RELEASE.md) 生成 GitHub Release 草稿。

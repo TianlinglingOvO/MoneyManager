@@ -1,9 +1,6 @@
-import "dotenv/config";
-import path from "node:path";
+import { loadEnvironment, resolveStoragePaths } from "../shared/storage-config.mjs";
 
-function resolveProjectPath(value: string): string {
-  return path.isAbsolute(value) ? value : path.resolve(process.cwd(), value);
-}
+loadEnvironment(process.cwd());
 
 function numberFromEnv(value: string | undefined, fallback: number): number {
   if (!value) return fallback;
@@ -42,7 +39,7 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     nodeEnv: process.env.NODE_ENV ?? "development",
     host: process.env.HOST ?? "127.0.0.1",
     port: numberFromEnv(process.env.PORT, 8788),
-    databasePath: resolveProjectPath(process.env.DATABASE_PATH ?? "./data/money-manager.sqlite"),
+    ...resolveStoragePaths(process.cwd()),
     timezone: process.env.APP_TIMEZONE ?? "Asia/Shanghai",
     authMode: process.env.AUTH_MODE === "cloudflare" ? "cloudflare" : "disabled",
     cloudflareTeamDomain: process.env.CF_ACCESS_TEAM_DOMAIN ?? "",
@@ -51,7 +48,6 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mcpRequireCloudflareAccess: !/^(false|0)$/i.test((process.env.MCP_REQUIRE_CF_ACCESS ?? "").trim()),
     allowedEmail: (process.env.ALLOWED_EMAIL ?? "").trim().toLowerCase(),
     mcpApiToken: process.env.MCP_API_TOKEN ?? "",
-    backupLocalDir: resolveProjectPath(process.env.BACKUP_LOCAL_DIR ?? "./backups/local"),
     backupRetentionCount: numberFromEnv(process.env.BACKUP_RETENTION_COUNT, 14),
     backupAgeRecipient: process.env.BACKUP_AGE_RECIPIENT ?? "",
     rcloneRemote: process.env.RCLONE_REMOTE ?? "",

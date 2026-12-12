@@ -1,0 +1,4 @@
+{
+  "databasePath": "./data/money-manager.sqlite",
+  "backupLocalDir": "./backups/local"
+}

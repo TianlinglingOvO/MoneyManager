@@ -19,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest, macos-15]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,3 +33,7 @@ jobs:
       # Tests build a throwaway SQLite database in a temp directory and never read .env secrets.
       - run: npm test
       - run: npm run build
+      - if: runner.os == 'macOS'
+        name: Check macOS service configuration
+        run: node scripts/install-macos-service.mjs --print | /usr/bin/plutil -lint -
+      - run: npm run package:release

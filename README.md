@@ -58,16 +58,24 @@
 
 ## 快速开始
 
-需要 **Node.js 22 或更高版本**，并保持在所用版本线的最新安全更新（2026 年 10 月的安全修复版是 22.23.4、24.22.1 和 26.12.1）。只在自己电脑上记账时，不需要配置任何外部服务。
+使用 **Node.js 22 LTS 最新补丁版**。本机记账只需要 SMB 和 Node.js。
 
-**Windows：双击启动（推荐）**
+**Mac mini 常驻与 Windows 迁移**
+
+macOS 可设置开机自启，供手机和 AI 客户端访问。照 [Mac mini 部署与迁移指南](docs/DEPLOYMENT-MACOS.md) 完成从 Windows 的快照演练和正式切换。
+
+**已构建的发布包**
+
+GitHub Releases 提供 Apple 芯片 Mac、Intel Mac、Windows x64 和 Linux x64 的解压包。安装 Node.js 后可以直接启动。见 [发布包说明](docs/RELEASE.md)。
+
+**Windows 双击启动**
 
 双击项目根目录的 **`打开 SMB.cmd`**。第一次运行会自动安装依赖、根据模板生成 `.env`、构建程序，然后打开 `http://127.0.0.1:8788`（本机免登录模式）。保留标题为“SMB Service”的窗口；关掉它就是停止服务。
 
-**任意系统：命令行**
+**用源码在 macOS 或 Linux 启动**
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 npm run build
 npm start          # 打开 http://127.0.0.1:8788
@@ -75,7 +83,7 @@ npm start          # 打开 http://127.0.0.1:8788
 
 **第一次打开**
 
-新账本是空的，也没有预置分类。先到「分类」添加几个你真正会用的支出和收入分类，再点「记一笔」。账本时区会按第一次打开的浏览器自动设置，之后可以在设置里改。
+新账本没有预置分类。先到「分类」添加收入和支出分类，再点「记一笔」。第一次打开可用浏览器时区初始化，设置页会显示账本当前时区。迁移旧账本时沿用数据库保存的时区。
 
 开发时用 `npm run dev`（Vite 在 `http://127.0.0.1:5173`）。注意：开发服务器与正式服务读取同一个 `.env`，也就是同一个数据库和端口；在已部署的机器上开发前，请先看 [CLAUDE.md](CLAUDE.md) 的说明。
 
@@ -86,7 +94,7 @@ npm start          # 打开 http://127.0.0.1:8788
 - **手机外网访问**：通过 Cloudflare Tunnel 免公网 IP 访问，Cloudflare Access 限定只有你的邮箱能登录。见 [部署指南](docs/DEPLOYMENT.md)。
 - **接入 OpenClaw**：用 MCP 让 AI 助手记账、查询和每日提醒（只在有待办时提醒，只发数量不发金额）。见 [部署指南 · OpenClaw](docs/DEPLOYMENT.md)。
 - **接入其他 AI 客户端**：设置 `MCP_REQUIRE_CF_ACCESS=false` 并把 Cloudflare 中 `/mcp` 应用的策略改为 Bypass 后，客户端只需地址和 `Authorization: Bearer` 令牌。见 [部署指南 · 只用应用令牌接入 MCP](docs/DEPLOYMENT.md#只用应用令牌接入-mcp可选)。
-- **加密云备份**：双击 `配置Google Drive授权.cmd`，用你自己的 Google OAuth 客户端和 `age` 公钥，每天加密上传快照；本地快照可以放在另一块硬盘。见 [恢复指南](docs/RECOVERY.md)。
+- **跨平台备份与恢复**：每天生成本地 SQLite 快照，可用自己的 Google OAuth 客户端和 `age` 公钥加密上传到 Drive。见 [恢复指南](docs/RECOVERY.md)。
 - **资金账户**：账户、转账、校准、退款和缺少账户核对。见 [资金追踪指南](docs/FUNDS.md)。
 - **借款、订阅与计划**：见 [事项使用指南](docs/MATTERS.md)。
 
@@ -119,9 +127,9 @@ npm run build        # 字体 → 类型检查 → Vite 构建 → esbuild 打�
 
 正式更新前先做一份经过完整性检查的快照，并验证能恢复：
 
-```powershell
-npm.cmd run backup:snapshot -- manual-update
-npm.cmd run backup:verify-restore
+```sh
+npm run backup:snapshot -- manual-update
+npm run backup:verify-restore
 ```
 
 | 目录 | 内容 |

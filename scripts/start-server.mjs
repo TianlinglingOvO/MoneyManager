@@ -11,7 +11,7 @@ const entry = path.join(projectRoot, "dist-server", "index.js");
 process.env.NODE_ENV ??= "production";
 
 if (!existsSync(entry)) {
-  console.error("缺少生产构建，请先运行 npm.cmd run build。");
+  console.error("缺少生产构建，请先运行 npm run build，或使用预构建发布包。");
   process.exit(1);
 }
 
@@ -19,7 +19,7 @@ let child = null;
 let stopping = false;
 
 function start() {
-  child = spawn(process.execPath, [entry], {
+  child = spawn(process.execPath, [entry, ...process.argv.slice(2)], {
     cwd: projectRoot,
     env: {
       ...process.env,

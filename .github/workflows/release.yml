@@ -1,0 +1,211 @@
+name: Prepare release
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (for example, v2.12.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag }}
+  cancel-in-progress: false
+
+jobs:
+  source:
+    name: Resolve tag and verify CI
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: read
+    outputs:
+      commit: ${{ steps.resolve.outputs.commit }}
+      tag_object: ${{ steps.resolve.outputs.tag_object }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - name: Require successful main CI for the tagged commit
+        id: resolve
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          test "$RELEASE_TAG" = "v$(node -p 'require("./package.json").version')"
+          commit="$(git rev-parse HEAD)"
+          tag_object="$(git rev-parse "refs/tags/$RELEASE_TAG")"
+          conclusion="$(gh api --method GET "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs" \
+            -f branch=main -f event=push -f head_sha="$commit" -F per_page=1 \
+            --jq '.workflow_runs[0].conclusion // ""')"
+          if [[ "$conclusion" != success ]]; then
+            echo "::error::Commit $commit must pass the CI workflow on main before release preparation."
+            exit 1
+          fi
+          printf 'commit=%s\ntag_object=%s\n' "$commit" "$tag_object" >> "$GITHUB_OUTPUT"
+
+  package:
+    name: Package (${{ matrix.os }})
+    needs: source
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel, windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.source.outputs.commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm run package:release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: output/release/smb-*
+          if-no-files-found: error
+
+  draft:
+    name: Create release draft
+    needs: [source, package]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: assets
+          merge-multiple: true
+      - name: Attach packages to a draft
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          RELEASE_COMMIT: ${{ needs.source.outputs.commit }}
+          RELEASE_TAG_OBJECT: ${{ needs.source.outputs.tag_object }}
+        run: |
+          version="${RELEASE_TAG#v}"
+          archives=(
+            "assets/smb-$version-macos-arm64.tar.gz"
+            "assets/smb-$version-macos-x64.tar.gz"
+            "assets/smb-$version-windows-x64.zip"
+            "assets/smb-$version-linux-x64.tar.gz"
+          )
+          files=()
+          declare -A expected_digest
+          for archive in "${archives[@]}"; do
+            checksum="$archive.sha256"
+            for file in "$archive" "$checksum"; do
+              if [[ ! -f "$file" || ! -s "$file" ]]; then
+                echo "::error::Missing or empty expected release asset $file."
+                exit 1
+              fi
+            done
+            name="${archive##*/}"
+            hash="$(sha256sum "$archive")"
+            archive_digest="${hash%% *}"
+            if [[ "$(< "$checksum")" != "$archive_digest  $name" ]]; then
+              echo "::error::Checksum file $checksum does not match $archive."
+              exit 1
+            fi
+            hash="$(sha256sum "$checksum")"
+            expected_digest["$name"]="sha256:$archive_digest"
+            expected_digest["$name.sha256"]="sha256:${hash%% *}"
+            files+=("$archive" "$checksum")
+          done
+
+          actual_tag_object="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" --jq '.object.sha')"
+          if [[ "$actual_tag_object" != "$RELEASE_TAG_OBJECT" ]]; then
+            echo "::error::The release tag changed during packaging."
+            exit 1
+          fi
+
+          marker="<!-- smb-release-commit: $RELEASE_COMMIT -->"
+          read_draft() {
+            gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --json databaseId,isDraft,body \
+              --jq 'if .isDraft then (.databaseId | tostring) + "\n" + (.body // "") else "published" end'
+          }
+          if ! release="$(read_draft)"; then
+            gh release create "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --generate-notes --notes "$marker"
+            release="$(read_draft)"
+          fi
+          release_id="${release%%$'\n'*}"
+          if [[ ! "$release_id" =~ ^[1-9][0-9]*$ || "$release" != *"$marker"* ]]; then
+            echo "::error::Release already published, or the existing draft was not created for $RELEASE_COMMIT."
+            exit 1
+          fi
+
+          declare -A remote_id remote_state remote_size remote_digest
+          release_assets="repos/$GITHUB_REPOSITORY/releases/$release_id/assets"
+          read_assets() {
+            local assets name id state size digest
+            assets="$(gh api --paginate "$release_assets" \
+              --jq '.[] | [.name, .id, .state, .size, (.digest // "-")] | @tsv')"
+            remote_id=() remote_state=() remote_size=() remote_digest=()
+            while IFS=$'\t' read -r name id state size digest; do
+              [[ "$name" == smb-* ]] || continue
+              remote_id["$name"]="$id" remote_state["$name"]="$state"
+              remote_size["$name"]="$size" remote_digest["$name"]="$digest"
+            done <<< "$assets"
+          }
+
+          pending=()
+          read_assets
+          for file in "${files[@]}"; do
+            name="${file##*/}"
+            case "${remote_state[$name]:-}" in
+              uploaded)
+                if [[ "${remote_digest[$name]}" != "${expected_digest[$name]}" ]]; then
+                  echo "::error::Uploaded asset $name has a different or missing digest. Retry the original run with its original artifacts."
+                  exit 1
+                fi
+                echo "Retained verified asset $name"
+                ;;
+              "") pending+=("$file") ;;
+              starter)
+                if [[ "${remote_size[$name]}" != 0 || "${remote_digest[$name]}" != - ]]; then
+                  echo "::error::Asset $name is not an empty upload placeholder."
+                  exit 1
+                fi
+                pending+=("$file")
+                ;;
+              *) echo "::error::Unexpected upload state for $name."; exit 1 ;;
+            esac
+          done
+
+          for file in "${pending[@]}"; do
+            name="${file##*/}"
+            if [[ "${remote_state[$name]:-}" == starter ]]; then
+              # GitHub can leave an empty starter after an upload fails upstream.
+              asset="repos/$GITHUB_REPOSITORY/releases/assets/${remote_id[$name]}"
+              empty="$(gh api "$asset" --jq '.state == "starter" and .size == 0 and (.digest // "") == ""')"
+              if [[ "$empty" != true ]]; then
+                echo "::error::Asset $name changed since it was listed. Retry without replacing it."
+                exit 1
+              fi
+              gh api --method DELETE "$asset"
+            fi
+            gh release upload "$RELEASE_TAG" "$file" --repo "$GITHUB_REPOSITORY"
+          done
+
+          read_assets
+          for file in "${files[@]}"; do
+            name="${file##*/}"
+            if [[ "${remote_state[$name]:-}" != uploaded || "${remote_digest[$name]:-}" != "${expected_digest[$name]}" ]]; then
+              echo "::error::Asset $name was not uploaded with the expected SHA-256."
+              exit 1
+            fi
+          done

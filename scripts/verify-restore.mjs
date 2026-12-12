@@ -1,17 +1,25 @@
-import "dotenv/config";
 import { DatabaseSync } from "node:sqlite";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from "node:fs";
 import { createServer } from "node:net";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
+import { parseArgs } from "node:util";
+import { backupDirectory, commandArgs, databasePath, projectRoot } from "./storage-paths.mjs";
+import { requireLedger, requireStandaloneSnapshot, sqliteChecks } from "./sqlite-backup.mjs";
 
-const projectRoot = path.resolve(import.meta.dirname, "..");
-const backupDirectory = path.resolve(projectRoot, process.env.BACKUP_LOCAL_DIR ?? "./backups/local");
 const serverEntry = path.join(projectRoot, "dist-server", "index.js");
-const sourceDatabase = path.resolve(projectRoot, process.env.DATABASE_PATH ?? "./data/money.sqlite");
 const trackedTables = [
   "transactions",
   "categories",
@@ -23,16 +31,21 @@ const trackedTables = [
   "accounts",
   "account_aliases",
   "account_movements",
+  "funds_baseline_transactions",
   "transfers",
   "account_adjustments",
   "subscription_payments",
   "monthly_budgets",
   "category_monthly_budgets",
+  "plans",
+  "health_acknowledgements",
   "ai_reports",
-  "openclaw_operations"
+  "openclaw_operations",
+  "openclaw_operation_items"
 ];
 
 function newestSnapshot() {
+  if (!existsSync(backupDirectory)) return undefined;
   return readdirSync(backupDirectory)
     .filter((name) => name.endsWith(".sqlite"))
     .map((name) => path.join(backupDirectory, name))
@@ -42,8 +55,8 @@ function newestSnapshot() {
 function inspectDatabase(databasePath) {
   const database = new DatabaseSync(databasePath, { readOnly: true });
   try {
-    const integrity = database.prepare("PRAGMA integrity_check").get().integrity_check;
-    const foreignKeyIssues = database.prepare("PRAGMA foreign_key_check").all().length;
+    requireLedger(database);
+    const checks = sqliteChecks(database);
     const existing = new Set(
       database
         .prepare("SELECT name FROM sqlite_master WHERE type = 'table'")
@@ -73,16 +86,17 @@ function inspectDatabase(databasePath) {
           return [table, createHash("sha256").update(JSON.stringify(identities)).digest("hex")];
         })
     );
-    return { integrity, foreignKeyIssues, counts, summaries };
+    return { ...checks, counts, summaries };
   } finally {
     database.close();
   }
 }
 
 function recordRestoreStatus(state, attemptedAt, successfulAt = null) {
-  if (!existsSync(sourceDatabase)) return;
-  const database = new DatabaseSync(sourceDatabase);
+  if (values["no-record-status"] || !existsSync(databasePath)) return;
+  const database = new DatabaseSync(databasePath);
   try {
+    database.exec("PRAGMA busy_timeout = 5000");
     const upsert = database.prepare(`INSERT INTO settings(key, value, updated_at) VALUES (?, ?, ?)
       ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`);
     upsert.run("backup.restore.lastAttemptAt", attemptedAt, new Date().toISOString());
@@ -117,6 +131,12 @@ async function verifyTemporaryWrite(baseUrl) {
   }
   const category = categories[0];
   const settings = await requestJson(baseUrl, "/api/v1/settings");
+  const funds = await requestJson(baseUrl, "/api/v1/funds/summary");
+  // A pre-activation transaction exercises writes without adding permanent account movements.
+  const localDate =
+    funds.startedOn && funds.startedOn <= settings.today
+      ? new Date(Date.parse(`${funds.startedOn}T00:00:00Z`) - 86_400_000).toISOString().slice(0, 10)
+      : settings.today;
   const transaction = await requestJson(baseUrl, "/api/v1/transactions", {
     method: "POST",
     headers: { "Idempotency-Key": `restore-transaction-${randomUUID()}` },
@@ -124,7 +144,7 @@ async function verifyTemporaryWrite(baseUrl) {
       kind: category.kind,
       amountMinor: 1,
       categoryId: category.id,
-      localDate: settings.today,
+      localDate,
       note: null
     })
   });
@@ -161,9 +181,11 @@ async function availablePort() {
 async function waitForService(url, child) {
   const deadline = Date.now() + 20_000;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`临时服务提前退出，代码 ${child.exitCode}`);
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`临时服务提前退出（${child.exitCode ?? child.signalCode}）`);
+    }
     try {
-      const response = await fetch(url);
+      const response = await fetch(url, { signal: AbortSignal.timeout(2_000) });
       if (response.ok) return response.json();
     } catch {
       // The isolated server may still be applying migrations.
@@ -174,61 +196,77 @@ async function waitForService(url, child) {
 }
 
 async function stopChild(child) {
-  if (child.exitCode !== null) return;
+  if (!child?.pid || child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise((resolve) => child.once("exit", resolve));
   child.kill("SIGTERM");
-  await Promise.race([
-    new Promise((resolve) => child.once("exit", resolve)),
-    new Promise((resolve) => setTimeout(resolve, 9_000))
-  ]);
-  if (child.exitCode === null) child.kill("SIGKILL");
+  await Promise.race([exited, new Promise((resolve) => setTimeout(resolve, 9_000).unref())]);
+  if (child.exitCode === null && child.signalCode === null) {
+    child.kill("SIGKILL");
+    await exited;
+  }
 }
 
-const selected = process.argv[2] ? path.resolve(projectRoot, process.argv[2]) : newestSnapshot();
+const { positionals, values } = parseArgs({
+  args: commandArgs,
+  options: { "no-record-status": { type: "boolean" } },
+  allowPositionals: true
+});
+if (positionals.length > 1) throw new Error("请只提供一个 SQLite 快照路径。");
+const selected = positionals[0] ? path.resolve(positionals[0]) : newestSnapshot();
 if (!selected || !existsSync(selected)) throw new Error("没有找到可用于恢复演练的 SQLite 快照");
 if (!existsSync(serverEntry)) throw new Error("缺少 dist-server/index.js，请先运行 npm run build");
 const attemptedAt = new Date().toISOString();
-recordRestoreStatus("failed", attemptedAt);
 
 const drillRoot = mkdtempSync(path.join(tmpdir(), "smb-restore-drill-"));
 const restoredDatabase = path.join(drillRoot, "restored.sqlite");
 const temporaryBackups = path.join(drillRoot, "backups");
-mkdirSync(temporaryBackups, { recursive: true });
-copyFileSync(selected, restoredDatabase);
-const before = inspectDatabase(restoredDatabase);
-if (before.integrity !== "ok" || before.foreignKeyIssues !== 0) {
-  throw new Error("快照在恢复前未通过 SQLite 完整性检查");
-}
-
-const port = await availablePort();
-const child = spawn(process.execPath, [serverEntry], {
-  cwd: projectRoot,
-  windowsHide: true,
-  stdio: ["ignore", "pipe", "pipe"],
-  env: {
-    ...process.env,
-    NODE_ENV: "test",
-    AUTH_MODE: "disabled",
-    HOST: "127.0.0.1",
-    PORT: String(port),
-    DATABASE_PATH: restoredDatabase,
-    BACKUP_LOCAL_DIR: temporaryBackups,
-    CF_ACCESS_TEAM_DOMAIN: "",
-    CF_ACCESS_AUD: "",
-    CF_ACCESS_MCP_AUD: "",
-    ALLOWED_EMAIL: "",
-    MCP_API_TOKEN: "",
-    RCLONE_REMOTE: "",
-    BACKUP_AGE_RECIPIENT: ""
-  }
-});
+const temporaryEnv = path.join(drillRoot, ".env");
+let child;
 let stderr = "";
-child.stderr.on("data", (chunk) => {
-  stderr += chunk.toString();
-});
 
 try {
-  const health = await waitForService(`http://127.0.0.1:${port}/health`, child);
-  const statusResponse = await fetch(`http://127.0.0.1:${port}/api/v1/status`);
+  requireStandaloneSnapshot(selected);
+  mkdirSync(temporaryBackups, { recursive: true });
+  copyFileSync(selected, restoredDatabase);
+  const before = inspectDatabase(restoredDatabase);
+  if (before.integrity !== "ok" || before.foreignKeyIssues !== 0) {
+    throw new Error("快照在恢复前未通过 SQLite 完整性检查");
+  }
+
+  const port = await availablePort();
+  const baseUrl = `http://127.0.0.1:${port}`;
+  writeFileSync(temporaryEnv, "", { mode: 0o600 });
+  child = spawn(process.execPath, [serverEntry], {
+    cwd: projectRoot,
+    windowsHide: true,
+    stdio: ["ignore", "ignore", "pipe"],
+    env: {
+      ...process.env,
+      NODE_ENV: "test",
+      AUTH_MODE: "disabled",
+      HOST: "127.0.0.1",
+      PORT: String(port),
+      DATABASE_PATH: restoredDatabase,
+      BACKUP_LOCAL_DIR: temporaryBackups,
+      DOTENV_CONFIG_PATH: temporaryEnv,
+      DOTENV_CONFIG_DOTENV_KEY: "",
+      DOTENV_KEY: "",
+      CF_ACCESS_TEAM_DOMAIN: "",
+      CF_ACCESS_AUD: "",
+      CF_ACCESS_MCP_AUD: "",
+      ALLOWED_EMAIL: "",
+      MCP_API_TOKEN: "",
+      RCLONE_REMOTE: "",
+      BACKUP_AGE_RECIPIENT: "",
+      OPENCLAW_HOOK_URL: ""
+    }
+  });
+  child.stderr.on("data", (chunk) => {
+    stderr += chunk.toString();
+  });
+  const startupError = new Promise((_, reject) => child.once("error", reject));
+  const health = await Promise.race([waitForService(`${baseUrl}/health`, child), startupError]);
+  const statusResponse = await fetch(`${baseUrl}/api/v1/status`);
   if (!statusResponse.ok) throw new Error("临时服务状态接口不可用");
   const status = await statusResponse.json();
   const afterStartup = inspectDatabase(restoredDatabase);
@@ -237,7 +275,7 @@ try {
       throw new Error(`恢复服务启动后 ${table} 的数量或内容摘要发生变化`);
     }
   }
-  await verifyTemporaryWrite(`http://127.0.0.1:${port}`);
+  await verifyTemporaryWrite(baseUrl);
   await stopChild(child);
   const after = inspectDatabase(restoredDatabase);
   if (after.integrity !== "ok" || after.foreignKeyIssues !== 0) {
@@ -262,12 +300,9 @@ try {
   );
 } catch (error) {
   recordRestoreStatus("failed", attemptedAt);
-  await stopChild(child);
   if (stderr.trim()) process.stderr.write(stderr);
   throw error;
 } finally {
-  const resolved = path.resolve(drillRoot);
-  if (path.basename(resolved).startsWith("smb-restore-drill-") && path.dirname(resolved) === path.resolve(tmpdir())) {
-    rmSync(resolved, { recursive: true, force: true });
-  }
+  await stopChild(child);
+  rmSync(drillRoot, { recursive: true, force: true });
 }

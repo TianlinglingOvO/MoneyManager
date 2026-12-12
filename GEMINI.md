@@ -7,6 +7,8 @@
 > [!IMPORTANT]
 > **权威规则声明**：`AGENTS.md` 与本文件记录了本项目的核心业务不变量与架构红线。任何行为变更必须同步更新 `AGENTS.md`、`GEMINI.md`、`CLAUDE.md`、`CHANGELOG.md` 及相关 `docs/*.md`。在开发或重构时，严禁违反或弱化任何一条安全红线。
 
+本文的 PowerShell 示例用于 Windows 开发机。Mac mini 常驻服务、Windows 数据迁移和跨平台恢复的操作入口见 [macOS 部署](docs/DEPLOYMENT-MACOS.md)、[恢复](docs/RECOVERY.md) 和 [发布](docs/RELEASE.md)。正式服务还在使用当前目录时，在隔离副本里构建和测试。
+
 ---
 
 ## 1. 项目概览与技术定位
@@ -166,11 +168,11 @@ Web 浏览器 / PWA ──HTTPS──► Cloudflare Access ("web", 校验邮箱 
                               │
 OpenClaw (WSL)  ──HTTPS /mcp──► Cloudflare Access ("mcp", 校验 Service Token 或放行)
                               │
-                    Cloudflare Tunnel ──► cloudflared Windows 服务 ──► http://127.0.0.1:8788
+                    Cloudflare Tunnel ──► 主机上的 cloudflared 服务 ──► http://127.0.0.1:8788
 ```
 - **Web UI 访问**：由 Cloudflare Access 验证 JWT 声明（`Cf-Access-Jwt-Assertion`），AUD 必须匹配 `CF_ACCESS_AUD`，且邮箱必须与 `ALLOWED_EMAIL` 完全一致。
 - **MCP 访问**：必须携带 `Authorization: Bearer <MCP_API_TOKEN>` 请求头（常量时间比对，生产环境至少 32 字符），并由 `/mcp` 专属 Access 应用校验 `CF_ACCESS_MCP_AUD`（路径 `/mcp` 覆盖根路径应用）。若 `.env` 中 `MCP_REQUIRE_CF_ACCESS=false`，`/mcp` 的 Access 策略必须设为 Bypass（不可删除该应用，否则会回退受 Web 邮箱登录拦截），且该开关绝不放宽 Web UI 或 `/api/v1` 的认证。
-- **Tunnel 与耦合配置**：`cloudflared` 作为独立 Windows 服务运行，Node 服务端必须仅监听 `127.0.0.1`（由 `validateProductionConfig` 校验）；`deploy/cloudflared-config.yml.example` 仅适用于本地托管隧道，远程托管隧道路由位于 Cloudflare Zero Trust 控制台（勿猜测控制台状态，以 `docs/DEPLOYMENT.md` 为准）。OpenClaw 在 WSL 中通过 `配置OpenClaw凭据.cmd`（调用 `scripts/configure-openclaw-wsl.sh`）将凭据写入 `~/.openclaw/.env`，并使用 `deploy/openclaw-money-manager.json` 连接。变更域名、Access AUD、Team Domain、Service Token 或 `MCP_API_TOKEN` 等耦合值时，必须同步更新两侧配置并重启服务。
+- **Tunnel 与耦合配置**：`cloudflared` 作为应用主机上的独立服务运行，Node 服务端监听 `127.0.0.1`。模板适用于本地管理隧道，远程管理的隧道由 Cloudflare Zero Trust 控制台配置。OpenClaw 可从 WSL 或 Mac 使用 `deploy/openclaw-money-manager.json` 模板接入同一域名。变更域名、Access AUD、Team Domain、Service Token 或 `MCP_API_TOKEN` 时应核对两侧配置。 [部署指南](docs/DEPLOYMENT.md)
 - **限流、状态与错误处理**：对 MCP 认证失败的请求按来源 IP 实施限流（返回 JSON-RPC 429 错误）；成功请求不计入限流。客户端 JSON-RPC 解析失败、会话缺失/过期及 GET/DELETE 会话失败必须返回合法的 JSON-RPC error，**严禁映射为通用的 HTTP 500 文案 `服务暂时无法完成请求`**。系统状态接口仅可暴露本地/远程/还原验证的时间戳与状态，以及是否由守护进程托管（`supervised`），**绝不暴露路径、命令、启动方式或凭据**。
 
 ### 6.2 OpenClaw 与 MCP 工具设计原则

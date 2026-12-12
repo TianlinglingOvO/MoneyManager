@@ -32,10 +32,12 @@ When you want it, OpenClaw or any other MCP-capable AI assistant can record entr
 
 ## Quick start
 
-You need **Node.js 22 or newer**. Nothing external has to be configured to keep a ledger on your own computer.
+Use the latest patch release of **Node.js 22 LTS**. GitHub Releases provides prebuilt archives for Apple silicon and Intel Macs, Windows x64, and Linux x64. See the [release package guide](docs/RELEASE.md) and the [Mac mini deployment and Windows migration guide](docs/DEPLOYMENT-MACOS.md) (Chinese).
+
+To build from source on macOS or Linux:
 
 ```bash
-npm install
+npm ci
 cp .env.example .env
 npm run build
 npm start          # open http://127.0.0.1:8788
@@ -45,13 +47,13 @@ On Windows you can instead double-click **`打开 SMB.cmd`** in the project root
 
 With the default `.env`, authentication is off and the server listens on `127.0.0.1` only.
 
-A new ledger is empty and has no preset categories. Add a few expense and income categories under 分类 (Categories) first, then use 记一笔 (Add entry). The ledger timezone is taken from the browser that opens it first and can be changed in Settings.
+A new ledger has no preset categories. Add expense and income categories under 分类 (Categories), then use 记一笔 (Add entry). On first use the browser can initialize the ledger timezone. Settings displays the current timezone. A restored ledger keeps its stored timezone.
 
 ## Optional setup
 
 - **Phone access from outside your network**: Cloudflare Tunnel plus Cloudflare Access restricted to your email. See the [deployment guide](docs/DEPLOYMENT.md) (Chinese).
 - **AI assistants**: connect OpenClaw or another MCP client to `/mcp`. See the [deployment guide](docs/DEPLOYMENT.md).
-- **Encrypted cloud backup**: your own Google OAuth client and an `age` public key. See the [recovery guide](docs/RECOVERY.md).
+- **Backup and recovery**: a local SQLite snapshot or an encrypted Google Drive copy can be restored on macOS, Linux, and Windows. See the [recovery guide](docs/RECOVERY.md).
 - **Funds, loans, subscriptions, and plans**: see the [funds guide](docs/FUNDS.md) and the [matters guide](docs/MATTERS.md).
 
 ## Design principles

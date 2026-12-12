@@ -1,71 +1,57 @@
 # 备份与恢复
 
-## 首次设置
+以下命令在应用根目录执行，适用于 macOS、Linux 和 Windows。Windows PowerShell 可将 `npm` 写成 `npm.cmd`。
 
-1. 安装 `age` 和 `rclone`：
+## 本地快照
 
-   ```powershell
-   winget install --id FiloSottile.age
-   winget install --id Rclone.Rclone
-   ```
-
-2. 在 Google Cloud 创建自己的 OAuth 客户端。rclone 内置的公用 client_id 正在停用且经常额度耗尽，不能用于每日备份：
-   1. 在 https://console.cloud.google.com 新建项目，启用 Google Drive API。
-   2. 在 Google Auth Platform 配置同意屏幕：用户类型“外部”；“品牌塑造”填写应用首页、隐私权政策链接（可用 SMB 自己的网址）和对应的已授权网域，不要上传徽标。
-   3. 在“目标对象”把自己加为测试用户，然后点“发布应用”。不发布的话授权每 7 天过期。
-   4. 在“客户端”创建“桌面应用”，复制 Client ID 和 Client secret（secret 只在创建时显示）。
-   5. 双击根目录 `配置Google Drive授权.cmd`，粘贴两项。工具会先向 Google 确认 secret 有效（新密钥可能要几分钟生效，工具会自动等待），再打开浏览器授权，最后核对授权确实来自这个客户端。remote 名称为 `money-drive`，只申请 `drive.file` 权限。
-3. 插入 U 盘或选择另一台设备可保存的位置，再生成离线恢复密钥：
-
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\initialize-backup.ps1 -RecoveryKeyPath "E:\SMB恢复密钥.txt" -RcloneRemote "money-drive"
-   ```
-
-4. 把恢复密钥移出笔记本并妥善保存。应用只保留公钥，Google Drive 只保存加密文件；私钥丢失后远端备份无法解密。
-5. 重启 SMB 服务，在设置页点击“立即备份”，确认显示“加密副本已上传到 Google Drive”。
-
-## 验证普通快照
-
-```powershell
-node .\scripts\verify-sqlite.mjs ".\backups\local\money-某个时间.sqlite"
+```sh
+npm run backup:snapshot -- pre-deploy
+node scripts/verify-sqlite.mjs "backups/local/money-pre-deploy-时间.sqlite"
 ```
 
-输出 `ok` 才表示 SQLite 完整性与外键检查通过。
+用第一条命令返回的文件路径替换示例。命令通过 SQLite 生成一致性快照，再检查完整性和外键。默认保存在 `backups/local/`，设置了 `BACKUP_LOCAL_DIR` 时使用配置目录。生产应用也会按账本时区每天创建本地快照，可以在设置页点「立即备份」。迁移或恢复应使用快照文件。运行中的 SQLite 账本可能有 `-wal` 文件，单独复制主文件容易漏掉最新写入。
 
-## 执行真实恢复演练
+手动备份和恢复演练使用与服务相同的配置读取规则。如果服务通过 `DOTENV_CONFIG_PATH` 或 `dotenv_config_path=...` 指定了环境文件，运行备份和演练时也要指定同一文件，并沿用服务的 `DATABASE_PATH`、`BACKUP_LOCAL_DIR` 和 `DOTENV_CONFIG_OVERRIDE` 设置。显式指定的配置文件无法读取时，命令会停止。
 
-先完成生产构建，再让 SMB 在独立临时目录中恢复并启动一份快照：
+## Google Drive 加密备份（可选）
 
-```powershell
-npm.cmd run build
-npm.cmd run backup:verify-restore
+1. 安装 `age` 和 `rclone`。macOS 使用 Homebrew 时执行 `brew install age rclone`。Windows 可用 `winget install --id FiloSottile.age` 和 `winget install --id Rclone.Rclone`。
+2. 已配置的账户可以迁移 rclone 配置。用 `rclone config file` 确定源和目标路径，仅把配置安全地放到实际运行 SMB 的账户下。授权失效时用 `rclone config reconnect money-drive:` 重新授权。首次配置可在 Google Cloud 启用 Drive API，创建自己的 OAuth 桌面应用客户端，再用 `rclone config` 创建名为 `money-drive` 的远端，使用 `drive.file` 权限。Windows 也可以使用 `配置Google Drive授权.cmd`。 [rclone Google Drive 指南](https://rclone.org/drive/) · [迁移 rclone 配置](https://rclone.org/remote_setup/)
+3. 已有 age 恢复密钥则继续使用对应的公钥。首次配置可在离线介质上用 `age-keygen -o "<新私钥文件>"` 生成，再用 `age-keygen -y "<私钥文件>"` 查看公钥。将公钥写到 SMB 的 `BACKUP_AGE_RECIPIENT`，将远端名写到 `RCLONE_REMOTE`。应用运行时只需要公钥，离线保管私钥，丢失后将无法解密 Drive 上的备份。
+4. 重启 SMB，在设置页点「立即备份」。分别确认本地快照和加密上传成功。建议再下载一份 `.sqlite.age` 做恢复演练，以确认私钥有效。
+
+## 恢复到新文件
+
+可以从本地的 `.sqlite` 快照恢复，或者先用 rclone 下载需要的 `.sqlite.age` 文件。指定一个尚未使用的目标文件，旧文件会被保留。建议把目标放到本机磁盘的持久目录。
+
+```sh
+npm run backup:restore -- "backups/local/money-时间.sqlite" --to "data/restored.sqlite"
+npm run backup:restore -- "/path/to/money-时间.sqlite.age" --identity "/path/to/recovery-key.txt" --to "/path/to/restored.sqlite"
 ```
 
-不提供路径时会选择 `backups/local` 中最新的快照；也可把具体快照路径作为最后一个参数。演练会启动随机回环端口，核对账目、事项、预算、资金账户与流水、AI 报告和 OpenClaw 操作的数量与身份摘要，再在临时服务中创建、读回、软删除并永久清理一笔测试账目，确认资金影响回到原值，最后重复执行完整性与外键检查。它不会替换正式数据库，也不会向正式账本写入测试数据。
+恢复命令会在目标目录下暂存快照并解密（如需），按快照记录的迁移版本核对账本表和列，再运行完整性和外键检查。校验并同步到磁盘后，命令用硬链接一次性创建完整的目标文件。请选择支持硬链接且可写的本机磁盘，例如 APFS、NTFS 或 ext4。进程被强制中止时，目标路径要么不存在，要么已有完整快照，目标目录下可能留有 `.smb-restore-*` 临时目录。每次演练都用新的文件名。
 
-设置页分别显示“本地快照”“Google Drive 加密上传”和“恢复验证”。这些状态只包含最近尝试、最近成功和结果，不包含本机路径、命令输出、令牌或密钥。
+旧版 Windows 脚本 `scripts/restore-backup.ps1` 在确认后会**替换目标账本**，默认目标是项目内的 `data\money-manager.sqlite`。需要保留原账本时，使用上面的跨平台命令。
 
-## 从 Google Drive 恢复
+## 演练与切换正式账本
 
-1. 用 `rclone copy` 把需要的 `.sqlite.age` 下载到本机临时目录。
-2. 停止旧版兼容名称“寸金记账”的计划任务和正在运行的 SMB 服务。
-3. 执行恢复；PowerShell 会再次询问确认：
+用发布包或先构建源码，再运行演练：
 
-   ```powershell
-   powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\restore-backup.ps1 `
-     -BackupPath "D:\Downloads\money-时间.sqlite.age" `
-     -IdentityPath "E:\SMB恢复密钥.txt"
-   ```
+```sh
+npm run backup:verify-restore
+npm run backup:verify-restore -- "data/restored.sqlite" --no-record-status
+```
 
-4. 脚本会先解密到临时目录、做完整性和外键检查，再把当前数据库复制到 `backups\pre-restore`，最后替换主库并再次检查。
-5. 重新启动任务，确认首页、设置状态和最近账目正常。
+省略路径会选择 `BACKUP_LOCAL_DIR` 中最新的 `.sqlite` 文件。演练在临时目录和随机回环端口启动应用，核对主要表的记录数和主键摘要，并创建、读回和清理一笔临时账目。已启用资金追踪的快照使用启用日前的临时账目，以免产生资金流水。默认只在账本中记录演练状态，使用 `--no-record-status` 可跳过这项写入。
 
-6. 打开“资金”核对总额、账户和最近流水，再抽查借款、订阅、计划、预算和账本体检。完整数据库恢复会同时恢复账户、别名、资金流水、转账、校准、退款状态、事项（含计划）、预算、体检核对和 OpenClaw 的 30 天撤销快照；当前设备专属的个人背景图片仍只存在于浏览器 IndexedDB，不包含在 SQLite 备份中。
+### 修改服务实际使用的配置
 
-   资金恢复后还应核对启用日期、默认收入/支出账户、每个账户的初始余额与最近一笔资金流水。恢复不会重新执行启用向导，也不会重新生成历史流水；若恢复出的账本体检出现“启用资金追踪后的账目缺少账户”，请按 [资金追踪指南](FUNDS.md) 区分启用后的漏绑账目与启用当天已经包含在初始余额中的旧账。
+1. 确认恢复文件正确后，暂停网页和所有 MCP 客户端的写入。记下当前账本路径，保留旧账本和启动配置副本，再停止应用。macOS 服务启停命令见 [开机自启](DEPLOYMENT-MACOS.md#开机自启)。
+2. 根据服务的启动参数和运行环境判断哪处 `DATABASE_PATH` 会生效。
 
-恢复脚本默认只允许替换项目内的 `data\money-manager.sqlite`，避免误覆盖其他数据库。需要把旧库迁到不同磁盘时，请先修改 `.env` 并人工核对路径，不要直接绕过这一保护。
+   - 默认读取应用目录的 `.env`。设置了 `DOTENV_CONFIG_PATH` 时，编辑它指向的文件。启动参数包含 `dotenv_config_path=...` 时，以该参数指定的文件为准。
+   - 启动脚本或系统服务直接设置了 `DATABASE_PATH` 时，默认以进程环境中的值为准，应修改提供该变量的启动配置。
+   - `DOTENV_CONFIG_OVERRIDE` 或启动参数 `dotenv_config_override=...` 只要有非空值就会开启覆盖，`false` 和 `0` 也会开启。此时如果所选环境文件定义了 `DATABASE_PATH`，应修改文件里的值。要关闭覆盖，请从启动环境中移除 `DOTENV_CONFIG_OVERRIDE`，并去掉启动参数中的 `dotenv_config_override=...`。
+3. 将实际生效的 `DATABASE_PATH` 改为恢复文件的绝对路径，用原来的启动方式启动应用。检查 `/health` 和最近账目、启用日期、账户余额与流水、借款、订阅、计划、预算及账本体检。核对后再恢复写入。恢复旧版快照时，启动程序会先校验迁移前快照，再应用缺少的迁移，并保留原始备份以便回退。
 
-恢复旧版本数据库后启动当前程序时，缺少的结构会自动迁移到最新版本。迁移前仍会额外生成一份本地快照；若迁移失败，应保留错误现场并恢复迁移前快照，不要手工删除 `schema_migrations` 记录。
-
-永久删除只影响当前正式数据库、之后生成的导出和仍有效的 OpenClaw 操作快照。删除前已经生成的本地或 Google Drive 备份仍可能包含历史账目，直至分别超过 14 份和 30 份的保留周期；如需恢复旧备份，应先确认其中是否包含后来永久删除的数据。
+SQLite 快照包含资金基线、流水、事项、预算和 OpenClaw 撤销记录。个人背景图保存在各设备的浏览器。较旧的快照也可能包含后来永久删除的账目，正式恢复前需核对快照时间。

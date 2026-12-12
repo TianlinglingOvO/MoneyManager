@@ -23,7 +23,7 @@ npm.cmd run backup:snapshot -- pre-deploy      # integrity-checked SQLite snapsh
 npm.cmd run backup:verify-restore              # restore latest snapshot into a temp dir and verify
 ```
 
-`format:check`, `lint`, and `typecheck` are the static gates, and `.github/workflows/ci.yml` runs them with the tests and build on Linux and Windows. `npm install` of several packages at once, `npm update`, and `npm audit fix` can crash here with an npm arborist error (`reading 'edgesOut'`); install one package at a time with an explicit version. Run PowerShell scripts in `scripts/` with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\<name>.ps1`, because the machine's execution policy blocks direct `.ps1` runs.
+`.github/workflows/ci.yml` checks Linux, Windows, and macOS, including a smoke test of the prebuilt archive. Use the lockfile with `npm ci`. On Windows, run the PowerShell scripts in `scripts/` with `powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\<name>.ps1` if the machine blocks direct `.ps1` runs.
 
 Tests never touch the real ledger. `tests/helpers.ts#createTestContext` builds a fresh temp-dir SQLite database with `authMode: "disabled"` and blanks the backup upload and OpenClaw hook settings that `.env` would otherwise supply, so tests never reach Google Drive or OpenClaw. API tests use Supertest against `createApp(config, database)`.
 
@@ -37,7 +37,7 @@ On a deployed machine, `.env` is the production configuration: `AUTH_MODE=cloudf
 
 `dotenv` does not override variables that are already set. To run a throwaway server, set `$env:AUTH_MODE`, `$env:DATABASE_PATH` (for example under `output/`), and `$env:PORT` in the shell first. Check with the owner before starting anything that could write to `data/money-manager.sqlite`, and prefer covering changes with tests.
 
-Never read or print values from `.env` or `~/.openclaw/.env`. Key names are fine.
+Never read or print values from `.env` or `~/.openclaw/.env`. Key names are fine. A build also replaces the files the live server reads in `dist/`. When deployment is out of scope, build and package from an isolated source directory.
 
 ## Production topology (Cloudflare, OpenClaw)
 
@@ -46,23 +46,24 @@ Browser / Android PWA ──HTTPS──► Cloudflare Access app "web" (root hos
                                    │
 OpenClaw (WSL) ──HTTPS /mcp──► Cloudflare Access app "mcp" (path /mcp; Service Auth = service token)
                                    │
-                            Cloudflare Tunnel ──► cloudflared Windows service ──► http://127.0.0.1:8788 (Node)
+                            Cloudflare Tunnel ──► cloudflared on the host ──► http://127.0.0.1:8788 (Node)
 ```
 
-- **Tunnel.** `cloudflared` runs as its own Windows service. For a dashboard-created (remotely managed) tunnel, the public hostname and ingress live in the Cloudflare Zero Trust dashboard, not in this repo. `deploy/cloudflared-config.yml.example` applies only to a locally managed tunnel. The Node server must keep listening on `127.0.0.1`; `validateProductionConfig` enforces the auth settings.
+- **Tunnel.** Run `cloudflared` as its own service on the SMB host. For a remotely managed tunnel, the public hostname and ingress live in Cloudflare Zero Trust. The Windows and macOS examples under `deploy/` are for locally managed tunnels. Keep the app on `127.0.0.1` and use Cloudflare auth when it is externally reachable.
 - **Access** has two apps with different Audience tags. The more specific `/mcp` path app overrides the root app. `server/auth.ts` verifies `Cf-Access-Jwt-Assertion` against `https://<CF_ACCESS_TEAM_DOMAIN>/cdn-cgi/access/certs`:
   - `createUserAuth` (all of `/api/v1`): audience `CF_ACCESS_AUD`, and the JWT `email` must equal `ALLOWED_EMAIL`.
   - `createMcpAuth` (`/mcp`): `Authorization: Bearer MCP_API_TOKEN` (constant-time compare, at least 32 chars in production) **and** a JWT with audience `CF_ACCESS_MCP_AUD`. With `MCP_REQUIRE_CF_ACCESS=false` only the Bearer token is checked, so any MCP client that can send a header can connect; the `/mcp` Access app must then use a Bypass policy (deleting it would put `/mcp` under the web app's email login). A failure-only rate limiter sits in front of the auth.
-- **OpenClaw** runs in WSL and connects with `deploy/openclaw-money-manager.json` (streamable-http). It sends the Bearer token plus `CF-Access-Client-Id` and `CF-Access-Client-Secret` from `~/.openclaw/.env`. `scripts/configure-openclaw-wsl.sh`, launched by `配置OpenClaw凭据.cmd`, writes those values.
+- **OpenClaw and other MCP clients** connect to the public HTTPS `/mcp` endpoint. OpenClaw can run in WSL or on macOS, using `deploy/openclaw-money-manager.json` as its configuration template. The optional reminder hook points to the OpenClaw Gateway reachable from the SMB host.
 - **Coupled values.** Renaming the domain, recreating an Access app (which changes its AUD), changing the team domain, or rotating the service token or `MCP_API_TOKEN` requires matching updates in `.env` and/or `~/.openclaw/.env`, then a service restart. Changing any one side alone breaks login or MCP.
 - Session expiry is handled by the `/auth/refresh`, `/auth/complete`, and `/auth/refresh-boot.js` routes in `server/app.ts`, together with the PWA. This is why `/api`, `/auth`, `/cdn-cgi`, and `/mcp` must stay out of service-worker navigation caching.
 - Claude cannot see or change the Cloudflare dashboard. Don't guess its state. Treat `docs/DEPLOYMENT.md` as the intended configuration and ask the owner to check the dashboard when something doesn't match.
 
 ## Running and deploying production
 
-- `打开 SMB.cmd`, `npm.cmd start`, and `scripts/start-production.ps1` all run `scripts/start-server.mjs`. It is a supervisor that spawns `dist-server/index.js` with `SMB_SUPERVISED=1` and restarts it when the child exits with code **82** (`RELOAD_EXIT_CODE` in `server/reload.ts`; the two values must stay equal). `scripts/install-startup-task.ps1` registers a Windows logon task. The tunnel is a separate Windows service.
+- `scripts/start-server.mjs` is the production supervisor. It sets `SMB_SUPERVISED=1` and restarts the server on exit code **82** (`RELOAD_EXIT_CODE` in `server/reload.ts`). The macOS LaunchDaemon and the existing Windows entry points both use it. See [macOS startup and migration](docs/DEPLOYMENT-MACOS.md) or [Windows startup](docs/DEPLOYMENT-WINDOWS.md).
 - Deploy flow: `backup:snapshot` → `test`, `typecheck`, `build` → in the app, Settings → 检查并刷新 (`POST /api/v1/system/reload`, same-origin only), which restarts onto the new `dist-server` → confirm `http://127.0.0.1:8788/health` reports the `package.json` version. The reload never compiles; it only loads what `build` produced.
-- Backups: a daily scheduler in production (`server/backup.ts`) writes local snapshots plus `age`-encrypted uploads to Google Drive via `rclone`, using the owner's own Google OAuth client (`配置Google Drive授权.cmd`). Restore steps are in `docs/RECOVERY.md`.
+- Backups: the daily scheduler writes SQLite snapshots and can upload an age-encrypted copy via rclone. Use `backup:restore` to restore to a fresh file and `backup:verify-restore -- --no-record-status` to rehearse without updating the configured ledger. See [recovery](docs/RECOVERY.md).
+- Release packaging is documented in [RELEASE.md](docs/RELEASE.md). The GitHub workflow is manually triggered for a version tag and creates a draft.
 
 ## Architecture
 

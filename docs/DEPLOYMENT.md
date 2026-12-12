@@ -1,8 +1,6 @@
 # SMB 部署指南
 
-> 💡 **提示**：如果你仅打算在单机个人电脑上使用，无需阅读本指南，直接双击根目录 `打开 SMB.cmd` 即可开箱即用。本指南面向需要通过 Cloudflare Tunnel 实现手机跨网外网记账的高级部署场景。
-
-下面的账号授权步骤必须由账本所有者亲自完成。所有模板都不含真实密钥，也不会修改 OpenClaw 的 18789 端口。
+本指南说明 Cloudflare 外网访问与 MCP 配置。平台部署见 [macOS 和 Windows 迁移](DEPLOYMENT-MACOS.md)、[Windows](DEPLOYMENT-WINDOWS.md)，下载与构建见 [发布包](RELEASE.md)。账号授权由账本所有者完成，模板使用示例域名和占位符。
 
 ## 1. 本机配置
 
@@ -11,41 +9,32 @@
 1. 网页应用：`money.example.com`，不填写路径。
 2. MCP 应用：`money.example.com/mcp`。更具体的路径规则会覆盖根应用规则。默认使用 Service Auth 策略；想让其他 AI 客户端只凭应用令牌接入，见第 3 节「只用应用令牌接入 MCP」。
 
-然后运行：
+首次配置时，从 `.env.example` 复制一份 `.env`，再填入本机配置：
 
-当前电脑的 PowerShell 执行策略会阻止直接运行 `.ps1`。以下命令只对这一次脚本运行使用 `Bypass`，不会修改系统策略：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\initialize-local-config.ps1 `
-  -AllowedEmail "你的 Gmail 地址" `
-  -CloudflareTeamDomain "你的团队名.cloudflareaccess.com" `
-  -WebAudience "网页应用 Audience Tag" `
-  -McpAudience "MCP 应用 Audience Tag"
+```dotenv
+AUTH_MODE=cloudflare
+HOST=127.0.0.1
+CF_ACCESS_TEAM_DOMAIN=你的团队名.cloudflareaccess.com
+CF_ACCESS_AUD=网页应用的AudienceTag
+CF_ACCESS_MCP_AUD=MCP应用的AudienceTag
+ALLOWED_EMAIL=你的邮箱
+MCP_API_TOKEN=至少32个字符的随机令牌
 ```
 
-脚本会生成一枚随机 MCP 应用令牌。真实值只写入已忽略的本机 `.env`。
-
-完成后构建：
-
-```powershell
-npm.cmd install
-npm.cmd test
-npm.cmd run typecheck
-npm.cmd run build
-```
+可用 `openssl rand -hex 32` 在本机生成令牌。已有部署搬迁时可沿用原值。只将实际值写入本机 `.env`，并按平台说明启动。
 
 更新已经在使用的正式环境前，先创建并校验一份即时快照：
 
-```powershell
-npm.cmd run backup:snapshot -- pre-deploy
-npm.cmd run backup:verify-restore
+```sh
+npm run backup:snapshot -- pre-deploy
+npm run backup:verify-restore
 ```
 
 该命令使用 SQLite 一致性快照，并同时执行完整性与外键检查；快照保存在 `backups/local/`。
 
-构建完成后，若生产进程已由 `打开 SMB.cmd` / `npm.cmd start` / `scripts/start-production.ps1` 托管，可在设置页点「检查并刷新」：它会比较正在运行的版本与磁盘 `package.json` / `dist-server`，过期则优雅退出并由启动器拉起新进程（启动时仍会做迁移前快照），再更新 PWA。首次装上 2.5.2 时仍需手动重启一次，以便加载托管脚本和重新加载接口。未托管的 Node（例如直接运行 `dist-server` 或开发用 `tsx watch`）不会被该按钮重启。完成后确认 `http://127.0.0.1:8788/health` 的 `version` 与 `package.json` 一致。
+使用 `scripts/start-server.mjs` 托管的生产服务可在现有目录构建完成后点设置页的「检查并刷新」，加载更新的磁盘构建并刷新 PWA。只改 `.env` 或整包替换时用系统服务命令完整重启。启动时会自动处理待执行的 SQLite 迁移，并在迁移前验证本地快照。完成后确认 `http://127.0.0.1:8788/health` 的 `version`。
 
-当前生产库使用数据库迁移版本 13。2.3.0（版本 9）新增账户、别名、资金流水、转账、余额校准以及账目退款字段；2.4.1（版本 10）再补账户币种、账目实际账户金额，以及启用瞬间的历史基线；2.5.0（版本 11）新增一次性计划表，并把 OpenClaw 操作快照的实体类型扩到 `plan`；2.9.0（版本 12）给分类加上“固定支出”标记 `is_fixed`，默认全部为否，升级后需要时在「分类」页手动勾选；版本 13 将资金账户和订阅支持的外币扩展到 `TWD`、`HKD`、`PHP`、`JPY`、`SGD`、`GBP`（含外币账户 `USDT`）。不要手工改表；生产构建首次启动会先生成并验证迁移前快照，再自动补齐结构。升级只增加能力，不会自动启用资金追踪，也不会追溯或改写现有账目、事项、预算和操作历史。
+数据库结构版本以源码中的 `db/migrations.ts` 为准。换主机前后使用同版本可以把换机和版本升级分开验证。部署时保留原始快照，表结构由程序自动迁移。
 
 ### 首次启用资金追踪
 
@@ -55,13 +44,13 @@ npm.cmd run backup:verify-restore
 
 ## 2. Cloudflare Tunnel
 
-在 Cloudflare Zero Trust 中新建 Tunnel，选择 Windows 连接器，并按页面给出的管理员命令安装 `cloudflared` 服务。为 Tunnel 添加公共主机名：
+在 Cloudflare Zero Trust 中新建或选用现有的 Tunnel，按 [macOS](DEPLOYMENT-MACOS.md#手机外网访问) 或 [Windows](DEPLOYMENT-WINDOWS.md) 文档安装 `cloudflared`。为 Tunnel 配置公共主机名：
 
 - 主机名：`money.example.com`
 - 服务：`HTTP`
 - 地址：`127.0.0.1:8788`
 
-应用本身只监听 `127.0.0.1`，不要改成 `0.0.0.0`，也不要在家庭路由器上开放端口。若使用本地管理 Tunnel，可参考 [cloudflared-config.yml.example](../deploy/cloudflared-config.yml.example)。
+应用监听 `127.0.0.1`，由同一台机器上的连接器接入。手机走受保护的 HTTPS 域名。
 
 ## 3. Cloudflare Access
 
@@ -85,7 +74,7 @@ MCP 路径应用设置：
 
 Service Token 要求客户端额外发送两个 Cloudflare 请求头，很多 AI 客户端配置不了。想让其他 AI 接入时，可以让 `/mcp` 只验证 `MCP_API_TOKEN`：
 
-1. 在 `.env` 中加入 `MCP_REQUIRE_CF_ACCESS=false`，然后完整重启 SMB（关闭 SMB Service 窗口，重新打开 `打开 SMB.cmd`）。
+1. 在 `.env` 中加入 `MCP_REQUIRE_CF_ACCESS=false`，然后按平台说明完整重启 SMB。
 2. 在 Cloudflare Zero Trust → Access → Applications 中编辑 MCP 路径应用，把策略的 Action 改为 **Bypass**，Include 选 **Everyone**，并删除原来的 Service Auth 策略。
 3. 不要直接删除 MCP 路径应用：删除后 `/mcp` 会落到网页应用的邮箱登录规则下，所有 MCP 客户端都会连不上。
 
@@ -102,9 +91,9 @@ SMB 自 2.7.0 起不再内置 AI 分析，也不保存任何大模型密钥。�
 
 ## 5. OpenClaw
 
-OpenClaw 需要支持 `transport: "streamable-http"`（2026.7 及以后的版本均可，本机当前为 2026.9.4）。`money-manager` 不会与已有的 `filesystem`、`memory-kg` 等 MCP 名称冲突。OpenClaw 的网关服务不继承代理环境变量，因此不要给它添加需要联网下载的 `npx -y` MCP 服务，否则启动超时会让网关崩溃。
+使用支持 `streamable-http` 的 OpenClaw 向 `https://money.example.com/mcp` 发送请求。其他 MCP 客户端也可以使用同一地址，认证要求取决于当前 Access 策略。
 
-在 WSL 的 `~/.openclaw/.env` 中加入三项；不要把真实值写进项目文件。若已切换为只用应用令牌接入 MCP，SMB 不再检查后两项 Cloudflare 值，已有配置保留即可：
+在运行 OpenClaw 网关的主机或 WSL 的 `~/.openclaw/.env` 配置以下内容。应用令牌模式只需第一项：
 
 ```dotenv
 MONEY_MANAGER_MCP_TOKEN=与应用 .env 中 MCP_API_TOKEN 相同
@@ -112,7 +101,7 @@ MONEY_CF_ACCESS_CLIENT_ID=Cloudflare Service Token Client ID
 MONEY_CF_ACCESS_CLIENT_SECRET=Cloudflare Service Token Client Secret
 ```
 
-然后在 WSL 中执行：
+在运行 OpenClaw 的环境中，从应用目录执行。先将模板的域名调整为实际域名：
 
 ```bash
 openclaw mcp set money-manager "$(cat ./deploy/openclaw-money-manager.json)"
@@ -139,27 +128,11 @@ Telegram 等新会话在 SMB 当时没开时，可能拿不到 `money-manager` �
 2. 在 SMB 的 `.env` 中填写 `OPENCLAW_HOOK_URL=http://127.0.0.1:18789/hooks/agent`、`OPENCLAW_HOOK_TOKEN`（与上一步相同）、`OPENCLAW_REMINDER_CHANNEL=telegram`、`OPENCLAW_REMINDER_TO=<Telegram chat id>`，可选 `OPENCLAW_REMINDER_TIME`。
 3. 重启 SMB 服务。设置 → 运行状态会显示「OpenClaw 每日提醒」的当天状态；页面和 MCP 都不会显示 hook 地址或令牌。
 
-Gateway 只监听本机回环地址；WSL 需使用 mirrored 网络（或能从 Windows 访问 WSL 的 18789 端口）。
+SMB 和 Gateway 同在 Mac 时可使用回环地址。Windows 上使用 WSL 时，需让 Windows 能访问 WSL 中的网关端口。这个 hook 仅用于主动提醒，常规 MCP 查询和 AI 记账直接访问 `/mcp`。
 
-## 6. Windows 自动启动
+## 6. 备份
 
-先手动验证生产服务：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\start-production.ps1
-```
-
-确认 `https://money.example.com` 可访问后，关闭手动进程并注册登录任务：
-
-```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-startup-task.ps1
-```
-
-任务只在当前 Windows 用户登录后运行，窗口隐藏，失败后每分钟重启。Cloudflare Tunnel 使用它自己的 Windows 服务，不与应用任务混在一起。
-
-## 7. 备份
-
-按照 [恢复指南](RECOVERY.md) 配置 `age` 和 `rclone`。应用每天 03:00 后生成一次一致快照并做 `PRAGMA integrity_check`：
+应用按账本时区在每天 03:00 后生成一次一致快照，做完整性和外键检查。按需配置 `age` 和 `rclone`。 [恢复指南](RECOVERY.md)
 
 - 本地仅保留最新 14 份 SQLite 快照。建议用 `BACKUP_LOCAL_DIR` 把快照放到与账本不同的物理硬盘。
 - Google Drive 仅保存 `.sqlite.age` 加密文件，保留最新 30 份。必须使用自己的 Google OAuth 桌面客户端（见恢复指南），rclone 的公用 client_id 正在停用且额度经常耗尽。
@@ -167,12 +140,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-startu
 - 上传失败不影响本地快照，当天不会重试，第二天随下一次备份再上传。
 - 数据库迁移前额外生成并校验一份本地快照。
 
-## 8. 上线验收
+## 7. 上线验收
 
 - 未授权邮箱无法通过 Access；浏览器开发者工具中看不到 MCP 令牌或备份密钥。
-- 局域网其他设备无法用笔记本 IP 加 `:8788` 访问，但可以通过 HTTPS 域名访问。
+- 手机通过蜂窝网络可以访问 HTTPS 域名，服务源仍只监听本机回环地址。
 - Windows、Linux 浏览器以及 Android Chrome 均可安装 PWA。
-- 重启 Windows 并登录后，应用任务与 Tunnel 服务会自动恢复。
+- 重启 Mac 后检查应用和 Tunnel 是否在无需登录桌面的情况下上线。使用 Windows 时，在配置任务的用户登录后检查。
 - 在 1440×900、1024×768 和 412×915 下分别切换“分类明细/分类构成”：两个面板必须互斥。明细显示名次、本期金额、上期同进度金额和涨跌幅；进行中的月份环比卡片写「较上月同期」并标出实际上期日期（例如 9 月 1 日为 `8月1日–8月1日`），不是「环比整个上月」。构成完整显示全部有金额分类、金额和占比，且占比合计为 100%。
 - 账单页应直接显示“最近录入、月账单、年账单、回收站”四个平级入口；回收站跨月份按删除时间倒序，月、年网址参数和洞察分类下钻保持兼容。搜索能按备注、分类名或金额找到账目，切到「全部时间」后跨月份返回结果；「导出当前视图」下载的 CSV 与列表筛选一致。
 - 手机底栏显示洞察、账单、事项、资金和记一笔；滚动洞察页后，吸顶期间栏收成一行，点「月 · 支出」可展开切换。
@@ -188,7 +161,7 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\scripts\install-startu
 
 ## 官方参考
 
-- Cloudflare Tunnel（Windows 服务）：https://developers.cloudflare.com/tunnel/advanced/local-management/as-a-service/windows/
+- Cloudflare Tunnel（macOS 服务）：https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/as-a-service/macos/
 - Cloudflare Access 路径规则：https://developers.cloudflare.com/cloudflare-one/access-controls/policies/app-paths/
 - Cloudflare OTP：https://developers.cloudflare.com/cloudflare-one/integrations/identity-providers/one-time-pin/
 - Cloudflare Access 策略操作（Allow、Bypass、Service Auth）：https://developers.cloudflare.com/cloudflare-one/access-controls/policies/

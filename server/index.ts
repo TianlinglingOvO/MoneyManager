@@ -21,7 +21,9 @@ server.listen(config.port, config.host, () => {
     if (services.reminder.configured) reminderTimer = services.reminder.startDailyScheduler();
   }
   const authLabel = config.authMode === "cloudflare" ? "Cloudflare Access" : "本地开发模式";
-  console.log(`SMB 已启动：http://${config.host}:${config.port}（${authLabel}）`);
+  const address = server.address();
+  const port = typeof address === "object" && address ? address.port : config.port;
+  console.log(`SMB 已启动：http://${config.host}:${port}（${authLabel}）`);
 });
 
 function shutdown(code = 0): void {

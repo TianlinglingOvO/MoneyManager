@@ -1,0 +1,500 @@
+[
+  {
+    "version": 1,
+    "tables": {
+      "ai_reports": [
+        "id",
+        "mode",
+        "period_start",
+        "period_end",
+        "question",
+        "data_hash",
+        "transaction_count",
+        "model",
+        "content",
+        "created_at"
+      ],
+      "audit_logs": [
+        "id",
+        "actor",
+        "action",
+        "entity",
+        "entity_id",
+        "metadata",
+        "created_at"
+      ],
+      "categories": [
+        "id",
+        "kind",
+        "name",
+        "icon",
+        "color",
+        "sort_order",
+        "is_archived",
+        "created_at",
+        "updated_at"
+      ],
+      "proposals": [
+        "id",
+        "action",
+        "target_transaction_id",
+        "payload",
+        "reason",
+        "source",
+        "status",
+        "created_at",
+        "resolved_at"
+      ],
+      "schema_migrations": [
+        "version",
+        "name",
+        "applied_at"
+      ],
+      "settings": [
+        "key",
+        "value",
+        "updated_at"
+      ],
+      "transactions": [
+        "id",
+        "kind",
+        "amount_minor",
+        "currency",
+        "category_id",
+        "occurred_at",
+        "local_date",
+        "note",
+        "source",
+        "idempotency_key",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ]
+    }
+  },
+  {
+    "version": 2,
+    "tables": {}
+  },
+  {
+    "version": 3,
+    "tables": {
+      "proposals": [
+        "id",
+        "action",
+        "target_transaction_id",
+        "payload",
+        "reason",
+        "source",
+        "status",
+        "created_at",
+        "resolved_at",
+        "revision",
+        "updated_at"
+      ]
+    }
+  },
+  {
+    "version": 4,
+    "tables": {
+      "openclaw_operation_items": [
+        "id",
+        "operation_id",
+        "sequence",
+        "entity_type",
+        "entity_id",
+        "before_json",
+        "after_json"
+      ],
+      "openclaw_operations": [
+        "id",
+        "request_id",
+        "request_hash",
+        "action",
+        "entity_type",
+        "entity_id",
+        "status",
+        "undoable",
+        "summary",
+        "result_json",
+        "created_at",
+        "expires_at",
+        "undone_at"
+      ]
+    }
+  },
+  {
+    "version": 5,
+    "tables": {
+      "borrowers": [
+        "id",
+        "name",
+        "note",
+        "is_archived",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ],
+      "loan_repayments": [
+        "id",
+        "loan_id",
+        "amount_minor",
+        "local_date",
+        "note",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ],
+      "loans": [
+        "id",
+        "borrower_id",
+        "principal_minor",
+        "local_date",
+        "purpose",
+        "note",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ],
+      "matter_idempotency": [
+        "idempotency_key",
+        "operation",
+        "request_hash",
+        "result_json",
+        "created_at"
+      ],
+      "subscription_payments": [
+        "id",
+        "subscription_id",
+        "amount_minor",
+        "currency",
+        "local_date",
+        "note",
+        "payment_type",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ],
+      "subscriptions": [
+        "id",
+        "name",
+        "plan",
+        "start_date",
+        "recurring_amount_minor",
+        "currency",
+        "cycle",
+        "custom_days",
+        "next_billing_date",
+        "reminder_days",
+        "status",
+        "website",
+        "note",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ]
+    }
+  },
+  {
+    "version": 6,
+    "tables": {
+      "subscription_payments": [
+        "id",
+        "subscription_id",
+        "amount_minor",
+        "currency",
+        "local_date",
+        "note",
+        "payment_type",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "next_billing_date_before",
+        "next_billing_date_after"
+      ]
+    }
+  },
+  {
+    "version": 7,
+    "tables": {
+      "category_monthly_budgets": [
+        "month",
+        "category_id",
+        "amount_minor",
+        "created_at",
+        "updated_at"
+      ],
+      "health_acknowledgements": [
+        "fingerprint",
+        "issue_type",
+        "acknowledged_at"
+      ],
+      "monthly_budgets": [
+        "month",
+        "total_minor",
+        "created_at",
+        "updated_at"
+      ]
+    }
+  },
+  {
+    "version": 8,
+    "tables": {
+      "ai_reports": [
+        "id",
+        "mode",
+        "period_start",
+        "period_end",
+        "question",
+        "data_hash",
+        "transaction_count",
+        "model",
+        "content",
+        "created_at",
+        "include_notes"
+      ],
+      "openclaw_operations": [
+        "id",
+        "request_id",
+        "request_hash",
+        "action",
+        "entity_type",
+        "entity_id",
+        "status",
+        "undoable",
+        "summary",
+        "result_json",
+        "created_at",
+        "expires_at",
+        "undone_at",
+        "failed_at"
+      ],
+      "proposals": [
+        "id",
+        "action",
+        "target_transaction_id",
+        "payload",
+        "reason",
+        "source",
+        "status",
+        "created_at",
+        "resolved_at",
+        "revision",
+        "updated_at",
+        "request_id",
+        "request_hash"
+      ]
+    }
+  },
+  {
+    "version": 9,
+    "tables": {
+      "account_adjustments": [
+        "id",
+        "account_id",
+        "target_balance_minor",
+        "delta_minor",
+        "local_date",
+        "note",
+        "request_id",
+        "created_at",
+        "updated_at"
+      ],
+      "account_aliases": [
+        "id",
+        "account_id",
+        "alias",
+        "normalized_alias",
+        "created_at"
+      ],
+      "account_movements": [
+        "id",
+        "account_id",
+        "delta_minor",
+        "source_type",
+        "source_id",
+        "local_date",
+        "request_id",
+        "operation_id",
+        "reversal_of_id",
+        "created_at"
+      ],
+      "accounts": [
+        "id",
+        "name",
+        "normalized_name",
+        "icon",
+        "opening_balance_minor",
+        "opened_on",
+        "is_archived",
+        "created_at",
+        "updated_at"
+      ],
+      "loan_repayments": [
+        "id",
+        "loan_id",
+        "amount_minor",
+        "local_date",
+        "note",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "account_id"
+      ],
+      "loans": [
+        "id",
+        "borrower_id",
+        "principal_minor",
+        "local_date",
+        "purpose",
+        "note",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "account_id"
+      ],
+      "subscription_payments": [
+        "id",
+        "subscription_id",
+        "amount_minor",
+        "currency",
+        "local_date",
+        "note",
+        "payment_type",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "next_billing_date_before",
+        "next_billing_date_after",
+        "refunded_at"
+      ],
+      "transactions": [
+        "id",
+        "kind",
+        "amount_minor",
+        "currency",
+        "category_id",
+        "occurred_at",
+        "local_date",
+        "note",
+        "source",
+        "idempotency_key",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "account_id",
+        "refunded_at",
+        "refund_account_id"
+      ],
+      "transfers": [
+        "id",
+        "from_account_id",
+        "to_account_id",
+        "debited_minor",
+        "credited_minor",
+        "fee_transaction_id",
+        "local_date",
+        "note",
+        "request_id",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ]
+    }
+  },
+  {
+    "version": 10,
+    "tables": {
+      "accounts": [
+        "id",
+        "name",
+        "normalized_name",
+        "icon",
+        "opening_balance_minor",
+        "opened_on",
+        "is_archived",
+        "created_at",
+        "updated_at",
+        "currency"
+      ],
+      "funds_baseline_transactions": [
+        "transaction_id",
+        "captured_at"
+      ],
+      "transactions": [
+        "id",
+        "kind",
+        "amount_minor",
+        "currency",
+        "category_id",
+        "occurred_at",
+        "local_date",
+        "note",
+        "source",
+        "idempotency_key",
+        "created_at",
+        "updated_at",
+        "deleted_at",
+        "account_id",
+        "refunded_at",
+        "refund_account_id",
+        "account_amount_minor"
+      ]
+    }
+  },
+  {
+    "version": 11,
+    "tables": {
+      "plans": [
+        "id",
+        "title",
+        "amount_minor",
+        "due_date",
+        "reminder_days",
+        "status",
+        "note",
+        "completed_at",
+        "ledger_link_mode",
+        "ledger_transaction_id",
+        "created_at",
+        "updated_at",
+        "deleted_at"
+      ]
+    }
+  },
+  {
+    "version": 12,
+    "tables": {
+      "categories": [
+        "id",
+        "kind",
+        "name",
+        "icon",
+        "color",
+        "sort_order",
+        "is_archived",
+        "created_at",
+        "updated_at",
+        "is_fixed"
+      ]
+    }
+  },
+  {
+    "version": 13,
+    "tables": {}
+  }
+]
