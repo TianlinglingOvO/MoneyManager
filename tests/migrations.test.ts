@@ -109,7 +109,9 @@ describe("数据库升级", () => {
     const backupLocalDir = path.join(directory, "backups");
     const old = new DatabaseSync(databasePath);
     const time = "2026-08-23T04:00:00.000Z";
+    // Batch fixture writes so Windows does not flush the disk after every schema statement.
     old.exec("PRAGMA foreign_keys = OFF");
+    old.exec("BEGIN");
     for (const migration of migrations.filter(({ version }) => version <= oldVersion)) {
       for (const statement of migration.statements) old.exec(statement);
       old.prepare("INSERT INTO schema_migrations VALUES (?, ?, ?)").run(migration.version, migration.name, time);
@@ -146,6 +148,7 @@ describe("数据库升级", () => {
       VALUES ('existing', 'cny', ?, 500, ?, '2026-08-23', 'existing-request', ?, ?, ?, 'retired-fee')`
       )
       .run(destination, oldVersion === 14 ? 540 : 500, time, time, time);
+    old.exec("COMMIT");
     const saved = old.prepare("SELECT * FROM transfers").get();
     old.close();
 
