@@ -1,4 +1,5 @@
 import type { Transaction } from "../shared/types";
+import { transferFeeMinor } from "../shared/transfer-amounts";
 import { minorToDecimal, toCsv } from "./csv";
 import type { FundsExport } from "./funds";
 
@@ -47,17 +48,36 @@ export function movementsCsv(funds: FundsExport): string {
 export function transfersCsv(funds: FundsExport): string {
   const names = accountNames(funds);
   return toCsv([
-    ["日期", "转出账户", "转入账户", "扣款金额（元）", "到账金额（元）", "手续费（元）", "备注", "删除时间", "币种"],
+    [
+      "日期",
+      "转出账户",
+      "转入账户",
+      "扣款金额（元）",
+      "到账金额（元）",
+      "手续费（元）",
+      "备注",
+      "删除时间",
+      "币种",
+      "到账币种"
+    ],
     ...funds.transfers.map((transfer) => [
       transfer.localDate,
       names.get(String(transfer.fromAccountId)) ?? "",
       names.get(String(transfer.toAccountId)) ?? "",
       minorToDecimal(Number(transfer.debitedMinor)),
       minorToDecimal(Number(transfer.creditedMinor)),
-      minorToDecimal(Number(transfer.debitedMinor) - Number(transfer.creditedMinor)),
+      minorToDecimal(
+        transferFeeMinor(
+          String(transfer.currency),
+          String(transfer.toCurrency),
+          Number(transfer.debitedMinor),
+          Number(transfer.creditedMinor)
+        )
+      ),
       transfer.note ?? "",
       transfer.deletedAt ?? "",
-      transfer.currency
+      transfer.currency,
+      transfer.toCurrency
     ])
   ]);
 }

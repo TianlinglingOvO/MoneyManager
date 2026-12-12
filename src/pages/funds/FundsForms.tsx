@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, LoaderCircle, RefreshCcw } from "lucide-react";
 import type { Account, AccountCurrency, Transfer } from "@shared/types";
+import { transferAmountError, transferFeeMinor } from "@shared/transfer-amounts";
 import { api } from "../../api";
 import { AccountPicker } from "../../components/AccountPicker";
 import { BottomSheet } from "../../components/BottomSheet";
@@ -225,30 +226,29 @@ export function TransferForm({
   });
   const fromAccount = accounts.find((account) => account.id === fromId);
   const toAccount = accounts.find((account) => account.id === toId);
-  const isCnyTransfer = fromAccount?.currency === "CNY" && toAccount?.currency === "CNY";
-  const transferCurrency = fromAccount?.currency ?? toAccount?.currency ?? "CNY";
-  const feeMinor = isCnyTransfer
-    ? Math.max(0, (parseAmountMinor(debited) ?? 0) - (parseAmountMinor(credited) ?? 0))
-    : 0;
+  const fromCurrency = fromAccount?.currency;
+  const toCurrency = toAccount?.currency;
+  const isExchange = fromCurrency && toCurrency && fromCurrency !== toCurrency;
+  const debitedMinor = parseAmountMinor(debited);
+  const creditedMinor = parseAmountMinor(credited);
+  const feeMinor =
+    fromCurrency && toCurrency && debitedMinor && creditedMinor
+      ? transferFeeMinor(fromCurrency, toCurrency, debitedMinor, creditedMinor)
+      : 0;
   const save = useMutation({
     mutationFn: () => {
-      const debitedMinor = parseAmountMinor(debited);
-      const creditedMinor = parseAmountMinor(credited);
       if (!debitedMinor || !creditedMinor) throw new Error("请输入有效的扣款和到账金额");
       if (fromId === toId) throw new Error("转出和转入账户不能相同");
-      if (!fromAccount || !toAccount || fromAccount.currency !== toAccount.currency)
-        throw new Error("转账仅支持相同币种的账户");
-      if (fromAccount.currency !== "CNY" && debitedMinor !== creditedMinor)
-        throw new Error("外币转账不记录手续费，扣款和到账金额必须一致");
-      if (debitedMinor < creditedMinor) throw new Error("到账金额不能大于实际扣款金额");
-      if (debitedMinor > creditedMinor && !categoryId && !transfer?.feeTransactionId)
-        throw new Error("请选择手续费支出分类");
+      if (!fromCurrency || !toCurrency) throw new Error("请选择转出和转入账户");
+      const amountError = transferAmountError(fromCurrency, toCurrency, debitedMinor, creditedMinor);
+      if (amountError) throw new Error(amountError);
+      if (feeMinor > 0 && !categoryId && !transfer?.feeTransactionId) throw new Error("请选择手续费支出分类");
       const input = {
         fromAccountId: fromId,
         toAccountId: toId,
         debitedMinor,
         creditedMinor,
-        feeCategoryId: categoryId || undefined,
+        feeCategoryId: feeMinor > 0 ? categoryId || undefined : undefined,
         localDate: date,
         note: note.trim() || null,
         requestId: crypto.randomUUID()
@@ -257,9 +257,13 @@ export function TransferForm({
         ? api.updateTransfer(transfer.id, { ...input, expectedUpdatedAt: transfer.updatedAt })
         : api.createTransfer(input);
     },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ["funds"] });
-      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["funds"] }),
+        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] })
+      ]);
       onClose();
     },
     onError: (reason) => setError(reason instanceof Error ? reason.message : "保存失败")
@@ -291,19 +295,34 @@ export function TransferForm({
         }}
       >
         <div className="matter-form-grid">
-          <AccountPicker accounts={accounts} value={fromId} onChange={setFromId} label="转出账户" required />
           <AccountPicker
-            accounts={accounts.filter((account) => !fromAccount || account.currency === fromAccount.currency)}
+            accounts={accounts}
+            value={fromId}
+            onChange={(id) => {
+              if (accounts.find((account) => account.id === id)?.currency !== fromCurrency) setDebited("");
+              if (id === toId) {
+                setToId("");
+                setCredited("");
+              }
+              setFromId(id);
+            }}
+            label="转出账户"
+            required
+          />
+          <AccountPicker
+            accounts={accounts.filter((account) => account.id !== fromId)}
             value={toId}
-            onChange={setToId}
+            onChange={(id) => {
+              if (accounts.find((account) => account.id === id)?.currency !== toCurrency) setCredited("");
+              setToId(id);
+            }}
             label="转入账户"
-            emptyLabel="选择同币种账户"
             required
           />
         </div>
         <div className="matter-form-grid">
           <label className="matter-field">
-            <span>实际扣款（{transferCurrency}）</span>
+            <span>实际扣款{fromCurrency ? `（${fromCurrency}）` : ""}</span>
             <input
               autoFocus
               inputMode="decimal"
@@ -312,7 +331,7 @@ export function TransferForm({
             />
           </label>
           <label className="matter-field">
-            <span>实际到账（{toAccount?.currency ?? transferCurrency}）</span>
+            <span>实际到账{toCurrency ? `（${toCurrency}）` : ""}</span>
             <input
               inputMode="decimal"
               value={credited}
@@ -320,12 +339,10 @@ export function TransferForm({
             />
           </label>
         </div>
-        {fromAccount && toAccount && fromAccount.currency !== toAccount.currency ? (
-          <p className="form-error" role="alert">
-            请选择两个相同币种的账户。
-          </p>
-        ) : fromAccount?.currency !== "CNY" ? (
-          <p className="matter-form-intro">外币转账按原币等额记录，不产生人民币手续费账目。</p>
+        {isExchange ? (
+          <p className="matter-form-intro">按实际扣款和到账填写，两边各自更新余额。</p>
+        ) : fromCurrency && fromCurrency === toCurrency && fromCurrency !== "CNY" ? (
+          <p className="matter-form-intro">同币种外币转账按原币等额记录。</p>
         ) : null}
         {feeMinor > 0 && (
           <label className="matter-field">

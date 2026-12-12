@@ -11,7 +11,18 @@ function sqliteLiteral(value: string): string {
   return value.replaceAll("'", "''");
 }
 
-function createPreMigrationBackupIfNeeded(database: DatabaseSync, config: AppConfig): void {
+function readAppliedMigrations(database: DatabaseSync): Set<number> {
+  const hasMigrationTable = database
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
+    .get();
+  if (!hasMigrationTable) return new Set();
+  const rows = database.prepare("SELECT * FROM schema_migrations").all() as Array<
+    { migration_version: number } | { version: number }
+  >;
+  return new Set(rows.map((row) => ("migration_version" in row ? row.migration_version : row.version)));
+}
+
+function createPreMigrationBackupIfNeeded(database: DatabaseSync, config: AppConfig, applied: Set<number>): void {
   const applicationTables = database
     .prepare(
       `SELECT COUNT(*) AS count FROM sqlite_master
@@ -20,16 +31,6 @@ function createPreMigrationBackupIfNeeded(database: DatabaseSync, config: AppCon
     .get() as { count: number };
   if (Number(applicationTables.count) === 0) return;
 
-  const hasMigrationTable = database
-    .prepare("SELECT 1 AS value FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'")
-    .get();
-  const applied = hasMigrationTable
-    ? new Set(
-        (database.prepare("SELECT version FROM schema_migrations").all() as unknown as Array<{ version: number }>).map(
-          (row) => Number(row.version)
-        )
-      )
-    : new Set<number>();
   if (!migrations.some((migration) => !applied.has(migration.version))) return;
 
   mkdirSync(config.backupLocalDir, { recursive: true });
@@ -46,15 +47,13 @@ function createPreMigrationBackupIfNeeded(database: DatabaseSync, config: AppCon
   }
 }
 
-function applyMigrations(database: DatabaseSync): void {
+function applyMigrations(database: DatabaseSync, applied: Set<number>): void {
   database.exec(`CREATE TABLE IF NOT EXISTS schema_migrations (
     version INTEGER PRIMARY KEY,
     name TEXT NOT NULL,
     applied_at TEXT NOT NULL
   )`);
 
-  const appliedRows = database.prepare("SELECT version FROM schema_migrations").all() as Array<{ version: number }>;
-  const applied = new Set<number>(appliedRows.map((row) => row.version));
   const pending = migrations.filter((migration) => !applied.has(migration.version));
   if (pending.length === 0) return;
 
@@ -66,8 +65,9 @@ function applyMigrations(database: DatabaseSync): void {
         for (const statement of migration.statements) {
           database.exec(statement);
         }
+        // The first column keeps its position when migration 15 renames it.
         database
-          .prepare("INSERT INTO schema_migrations(version, name, applied_at) VALUES (?, ?, ?)")
+          .prepare("INSERT INTO schema_migrations VALUES (?, ?, ?)")
           .run(migration.version, migration.name, new Date().toISOString());
         database.exec("COMMIT");
       } catch (error) {
@@ -105,15 +105,25 @@ function seedSettings(database: DatabaseSync, timezone: string): void {
 export function createDatabase(config: AppConfig): DatabaseSync {
   mkdirSync(path.dirname(config.databasePath), { recursive: true });
   const database = new DatabaseSync(config.databasePath);
-  database.exec("PRAGMA foreign_keys = ON");
-  database.exec("PRAGMA journal_mode = WAL");
-  database.exec("PRAGMA synchronous = FULL");
-  database.exec("PRAGMA busy_timeout = 5000");
-  createPreMigrationBackupIfNeeded(database, config);
-  applyMigrations(database);
-  seedSettings(database, config.timezone);
-  database.exec("PRAGMA optimize");
-  return database;
+  try {
+    database.exec("PRAGMA busy_timeout = 5000");
+    const applied = readAppliedMigrations(database);
+    const latest = migrations.at(-1)!.version;
+    if ([...applied].some((version) => version > latest)) {
+      throw new Error("账本来自较新的 SMB，请使用兼容版本或恢复升级前的快照。");
+    }
+    database.exec("PRAGMA foreign_keys = ON");
+    database.exec("PRAGMA journal_mode = WAL");
+    database.exec("PRAGMA synchronous = FULL");
+    createPreMigrationBackupIfNeeded(database, config, applied);
+    applyMigrations(database, applied);
+    seedSettings(database, config.timezone);
+    database.exec("PRAGMA optimize");
+    return database;
+  } catch (error) {
+    database.close();
+    throw error;
+  }
 }
 
 export function getDatabase(config: AppConfig): DatabaseSync {

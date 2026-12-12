@@ -59,9 +59,11 @@ describe("轻量资金账户", () => {
       )
     ).toBe(0);
     expect(current.services.funds.listAccounts()).toHaveLength(2);
-    expect(context.database.prepare("SELECT version FROM schema_migrations WHERE version = 9").get()).toEqual({
-      version: 9
-    });
+    expect(
+      context.database
+        .prepare("SELECT migration_version AS version FROM schema_migrations WHERE migration_version = 9")
+        .get()
+    ).toEqual({ version: 9 });
   });
 
   it("启用后的收支使用默认或指定账户，并随删除恢复追加补偿流水", async () => {
@@ -214,6 +216,198 @@ describe("轻量资金账户", () => {
     expect(deleted.deletedAt).not.toBeNull();
     expect(current.services.funds.getAccount(wechat!.id).balanceMinor).toBe(100_000);
     expect(current.services.funds.getAccount(alipay!.id).balanceMinor).toBe(50_000);
+    vi.setSystemTime(new Date("2026-10-01T04:00:00.000Z"));
+    const restarted = app();
+    const expired = restarted.services.funds.getTransfer(transfer.id);
+    expect(expired.feeTransactionId).toBeNull();
+    expect(() =>
+      restarted.services.funds.restoreTransfer(expired.id, {
+        expectedUpdatedAt: expired.updatedAt,
+        requestId: "restore-expired-fee"
+      })
+    ).toThrow("手续费账目已永久删除");
+    expect(restarted.services.funds.getAccount(wechat!.id).balanceMinor).toBe(100_000);
+  });
+
+  it.each([
+    ["HKD", "港元卡", 10_850],
+    ["PHP", "比索钱包", 80_000]
+  ] as const)("以实际扣款和到账双向兑换 %s，流水、体检与导出一致", async (currency, name, creditedMinor) => {
+    const { current } = await activate();
+    const funds = current.services.funds;
+    const source = funds.listAccounts()[0]!;
+    const foreign = funds.createAccount({ name, icon: "卡", currency, openingBalanceMinor: 0, aliases: [] });
+    const input = {
+      fromAccountId: source.id,
+      toAccountId: foreign.id,
+      debitedMinor: 10_000,
+      creditedMinor,
+      requestId: "exchange-create",
+      localDate: "2026-08-23"
+    };
+    const created = await request(current.app).post("/api/v1/transfers").send(input).expect(201);
+    const transfer = created.body.data;
+    expect(transfer).toMatchObject({ currency: "CNY", toCurrency: currency, feeMinor: 0, feeTransactionId: null });
+    expect(funds.getAccount(source.id).balanceMinor).toBe(90_000);
+    expect(funds.getAccount(foreign.id).balanceMinor).toBe(creditedMinor);
+    const replay = await request(current.app).post("/api/v1/transfers").send(input).expect(201);
+    expect(replay.body.data.id).toBe(transfer.id);
+    expect(funds.getAccount(foreign.id).balanceMinor).toBe(creditedMinor);
+
+    const outbound = Math.floor(creditedMinor / 2);
+    const updated = await request(current.app)
+      .patch(`/api/v1/transfers/${transfer.id}`)
+      .send({ creditedMinor: outbound, expectedUpdatedAt: transfer.updatedAt, requestId: "exchange-edit" })
+      .expect(200);
+    expect(updated.body.data.creditedMinor).toBe(outbound);
+    expect(funds.getAccount(source.id).balanceMinor).toBe(90_000);
+    expect(funds.getAccount(foreign.id).balanceMinor).toBe(outbound);
+
+    const reverse = funds.createTransfer({
+      fromAccountId: foreign.id,
+      toAccountId: source.id,
+      debitedMinor: outbound,
+      creditedMinor: 4_000,
+      requestId: "exchange-reverse",
+      localDate: input.localDate
+    });
+    expect(reverse).toMatchObject({ currency, toCurrency: "CNY", feeMinor: 0 });
+    expect(funds.getAccount(source.id).balanceMinor).toBe(94_000);
+    expect(funds.getAccount(foreign.id).balanceMinor).toBe(0);
+    expect(context.repository.listTransactions().total).toBe(0);
+    expect(current.services.health.report("2026-08").issues.filter((item) => item.type === "funds_mismatch")).toEqual(
+      []
+    );
+
+    const csv = await request(current.app).get("/api/v1/transfers.csv").expect(200);
+    expect(csv.text).toContain(`"${(outbound / 100).toFixed(2)}","40.00","0.00","","","${currency}","CNY"`);
+    const exported = await request(current.app).get("/api/v1/export.json").expect(200);
+    expect(exported.body.funds.transfers).toEqual(
+      expect.arrayContaining([expect.objectContaining({ id: reverse.id, currency, toCurrency: "CNY" })])
+    );
+
+    const deleted = funds.deleteTransfer(reverse.id, {
+      expectedUpdatedAt: reverse.updatedAt,
+      requestId: "exchange-delete"
+    });
+    expect(funds.getAccount(source.id).balanceMinor).toBe(90_000);
+    expect(funds.getAccount(foreign.id).balanceMinor).toBe(outbound);
+    funds.restoreTransfer(deleted.id, { expectedUpdatedAt: deleted.updatedAt, requestId: "exchange-restore" });
+    expect(funds.getAccount(source.id).balanceMinor).toBe(94_000);
+    expect(funds.getAccount(foreign.id).balanceMinor).toBe(0);
+  });
+
+  it("人民币转账改为兑换时冲销旧手续费，删除和恢复兑换也不会重新记费", async () => {
+    const { current } = await activate();
+    const funds = current.services.funds;
+    const [source, target] = funds.listAccounts();
+    const hkd = funds.createAccount({
+      name: "港元卡",
+      icon: "港",
+      currency: "HKD",
+      openingBalanceMinor: 0,
+      aliases: []
+    });
+    const input = {
+      fromAccountId: source!.id,
+      toAccountId: target!.id,
+      creditedMinor: 9_800,
+      feeCategoryId: expenseCategory(context).id,
+      requestId: "transfer-cny-fee",
+      localDate: "2026-08-23"
+    };
+    expect(() => funds.createTransfer({ ...input, debitedMinor: 9_700 })).toThrow("到账金额不能大于实际扣款金额");
+    const transfer = funds.createTransfer({ ...input, debitedMinor: 10_000 });
+    const exchanged = funds.updateTransfer(transfer.id, {
+      toAccountId: hkd.id,
+      creditedMinor: 10_550,
+      expectedUpdatedAt: transfer.updatedAt,
+      requestId: "transfer-cny-to-hkd"
+    });
+    expect(exchanged.feeTransactionId).toBeNull();
+    expect(context.repository.getTransaction(transfer.feeTransactionId!, true).deletedAt).not.toBeNull();
+    expect(context.repository.listTransactions().total).toBe(0);
+    expect(funds.getAccount(source!.id).balanceMinor).toBe(90_000);
+    expect(funds.getAccount(target!.id).balanceMinor).toBe(50_000);
+    const deleted = funds.deleteTransfer(transfer.id, {
+      expectedUpdatedAt: exchanged.updatedAt,
+      requestId: "transfer-exchange-delete"
+    });
+    funds.restoreTransfer(transfer.id, {
+      expectedUpdatedAt: deleted.updatedAt,
+      requestId: "transfer-exchange-restore"
+    });
+    expect(context.repository.listTransactions().total).toBe(0);
+    expect(funds.getAccount(source!.id).balanceMinor).toBe(90_000);
+    expect(funds.getAccount(hkd.id).balanceMinor).toBe(10_550);
+    vi.setSystemTime(new Date("2026-10-01T04:00:00.000Z"));
+    const restarted = app();
+    expect(
+      context.database.prepare("SELECT id FROM transactions WHERE id = ?").get(transfer.feeTransactionId!)
+    ).toBeUndefined();
+    expect(restarted.services.funds.getTransfer(transfer.id).deletedAt).toBeNull();
+    expect(restarted.services.funds.getAccount(hkd.id).balanceMinor).toBe(10_550);
+  });
+
+  it("API 更换币种时要求该一侧的实际金额，同币种换账户仍可保留旧金额", async () => {
+    const { current } = await activate();
+    const funds = current.services.funds;
+    const [source, target] = funds.listAccounts();
+    const hkd = funds.createAccount({
+      name: "港元卡",
+      icon: "港",
+      currency: "HKD",
+      openingBalanceMinor: 20_000,
+      aliases: []
+    });
+    const php = funds.createAccount({
+      name: "比索钱包",
+      icon: "比",
+      currency: "PHP",
+      openingBalanceMinor: 0,
+      aliases: []
+    });
+    const transfer = funds.createTransfer({
+      fromAccountId: source!.id,
+      toAccountId: target!.id,
+      debitedMinor: 10_000,
+      creditedMinor: 10_000,
+      localDate: "2026-08-23",
+      requestId: "changing-currency-original"
+    });
+    const patch = (values: object) =>
+      request(current.app)
+        .patch(`/api/v1/transfers/${transfer.id}`)
+        .send({
+          expectedUpdatedAt: transfer.updatedAt,
+          requestId: "changing-currency-patch",
+          ...values
+        });
+    const missingDebit = await patch({ fromAccountId: hkd.id, toAccountId: php.id, creditedMinor: 2_000 }).expect(409);
+    expect(missingDebit.text).toContain("实际扣款金额（HKD）");
+    const missingCredit = await patch({ fromAccountId: hkd.id, toAccountId: php.id, debitedMinor: 400 }).expect(409);
+    expect(missingCredit.text).toContain("实际到账金额（PHP）");
+    expect(funds.getTransfer(transfer.id)).toEqual(transfer);
+    expect(funds.getAccount(hkd.id).balanceMinor).toBe(20_000);
+    expect(funds.getAccount(php.id).balanceMinor).toBe(0);
+
+    const swapped = await patch({ fromAccountId: target!.id, toAccountId: source!.id }).expect(200);
+    expect(swapped.body.data).toMatchObject({ debitedMinor: 10_000, creditedMinor: 10_000 });
+    const exchanged = await patch({
+      expectedUpdatedAt: swapped.body.data.updatedAt,
+      fromAccountId: hkd.id,
+      toAccountId: php.id,
+      debitedMinor: 400,
+      creditedMinor: 2_000
+    }).expect(200);
+    expect(exchanged.body.data).toMatchObject({
+      currency: "HKD",
+      toCurrency: "PHP",
+      debitedMinor: 400,
+      creditedMinor: 2_000
+    });
+    expect(funds.getAccount(hkd.id).balanceMinor).toBe(19_600);
+    expect(funds.getAccount(php.id).balanceMinor).toBe(2_000);
   });
 
   it("余额校准只追加差额流水，不进入收支统计", async () => {
@@ -421,7 +615,7 @@ describe("轻量资金账户", () => {
       .expect(200)
       .expect("content-type", /text\/csv/);
     expect(transfersCsv.text.split("\r\n")[0]).toBe(
-      '\uFEFF"日期","转出账户","转入账户","扣款金额（元）","到账金额（元）","手续费（元）","备注","删除时间","币种"'
+      '\uFEFF"日期","转出账户","转入账户","扣款金额（元）","到账金额（元）","手续费（元）","备注","删除时间","币种","到账币种"'
     );
     const transactionsCsv = await request(current.app)
       .get("/api/v1/export.csv")
@@ -545,18 +739,6 @@ describe("轻量资金账户", () => {
       totalMinor: 150_000,
       currencyTotals: { CNY: 150_000, USD: 10_000, USDT: 8_100 }
     });
-    const cny = current.services.funds.listAccounts().find((account) => account.currency === "CNY")!;
-    expect(() =>
-      current.services.funds.createTransfer({
-        fromAccountId: cny.id,
-        toAccountId: usd.id,
-        debitedMinor: 100,
-        creditedMinor: 100,
-        localDate: "2026-08-23",
-        note: null,
-        requestId: "cross-currency-transfer"
-      })
-    ).toThrow("币种必须相同");
   });
 
   it("完整支持新增 6 种外币账户（TWD、HKD、PHP、JPY、SGD、GBP）的创建、流水记账、转账与多币种汇总", async () => {
@@ -662,18 +844,18 @@ describe("轻量资金账户", () => {
     expect(current.services.funds.getAccount(jpy.id).balanceMinor).toBe(93_000);
     expect(current.services.funds.getAccount(jpy2.id).balanceMinor).toBe(12_000);
 
-    // 跨币种转账拒绝
+    // 同币种外币不能把差额当作手续费
     expect(() =>
       current.services.funds.createTransfer({
-        fromAccountId: twd.id,
-        toAccountId: hkd.id,
+        fromAccountId: jpy.id,
+        toAccountId: jpy2.id,
         debitedMinor: 1_000,
-        creditedMinor: 1_000,
+        creditedMinor: 900,
         localDate: "2026-08-23",
         note: null,
-        requestId: "cross-twd-hkd"
+        requestId: "transfer-jpy-fee"
       })
-    ).toThrow("币种必须相同");
+    ).toThrow("同币种外币转账的扣款与到账金额必须相同");
 
     // 多币种汇总验证
     const summary = current.services.funds.summary();

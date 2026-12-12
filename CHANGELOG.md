@@ -2,12 +2,13 @@
 
 All notable SMB changes are recorded here. The version in `package.json` is canonical.
 
-## 2.12.0 — Unreleased
+## 2.13.0 — Unreleased
 
 - Added macOS system startup through `launchd` and a Mac mini deployment guide covering Windows cutover and rollback.
 - Added a cross-platform CLI for restoring SQLite and age-encrypted snapshots to a new database file. Restore verification now shares the service's default database path and supports dry runs without recording a status in the configured ledger.
 - Added a manual GitHub Actions workflow for a draft release with prebuilt macOS, Windows, and Linux archives and SHA-256 checksums. These archives use a locally installed Node.js 22 runtime.
-- This release adds no SQLite schema migration and preserves the existing MCP authentication and optional OpenClaw reminder configuration.
+- Added transfers between accounts in different currencies. Each account records its actual amount, including exchanges into and out of HKD and PHP.
+- Migrations 14 and 15 preserve existing transfers, allow debit and credit in separate currencies, and detach retired fee entries so trash cleanup can finish. SMB 2.12.0 requires a pre-upgrade snapshot.
 
 ## 2.11.0 — 2026-11-15
 

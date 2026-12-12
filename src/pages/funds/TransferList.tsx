@@ -31,19 +31,21 @@ export function TransferList({
         const fromAccount = accountMap.get(transfer.fromAccountId);
         const toAccount = accountMap.get(transfer.toAccountId);
         const currency = transfer.currency;
+        const isExchange = currency !== transfer.toCurrency;
         return (
           <div className={`funds-transfer-row ${transfer.deletedAt ? "is-deleted" : ""}`} key={transfer.id}>
             <div>
               <strong>
                 {fromAccount?.name ?? "账户"} → {toAccount?.name ?? "账户"}
               </strong>
+              {isExchange && <small>扣款 {formatAccountBalance(transfer.debitedMinor, currency)}</small>}
               <small>
                 {shortDate(transfer.localDate, today)}
                 {transfer.feeMinor && currency === "CNY" ? ` · 手续费 ${money(transfer.feeMinor)}` : ""}
                 {transfer.note ? ` · ${transfer.note}` : ""}
               </small>
             </div>
-            <b>{formatAccountBalance(transfer.creditedMinor, currency)}</b>
+            <b>{formatAccountBalance(transfer.creditedMinor, transfer.toCurrency)}</b>
             <button
               className="icon-button"
               type="button"

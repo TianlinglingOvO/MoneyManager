@@ -19,7 +19,7 @@
 - **技术栈架构**：
   - **前端**：React 19 + React Router 7 + TanStack Query + Vite (PWA)，图表库使用 Recharts（必须按需懒加载）。
   - **服务端**：Node.js 22+ (基于原生 `node:sqlite`) + Express 5 (ESM)，使用 esbuild 打包至 `dist-server/index.js`。
-  - **持久化**：原生 `node:sqlite` `DatabaseSync` 单例，开启 WAL 模式与 `synchronous=FULL`，通过 `db/migrations.ts` 顺序执行迁移（当前版本 13）。`db/schema.ts` 维护当前 Drizzle ORM 参考镜像（由 `tests/schema-mirror.test.ts` 保障与真实库严格一致）。
+  - **持久化**：原生 `node:sqlite` `DatabaseSync` 单例，开启 WAL 模式与 `synchronous=FULL`，通过 `db/migrations.ts` 顺序执行迁移（当前版本 15）。`db/schema.ts` 维护当前 Drizzle ORM 参考镜像（由 `tests/schema-mirror.test.ts` 保障与真实库严格一致）。
   - **协议接口**：REST API (`/api/v1`) 与标准 Streamable HTTP MCP (`/mcp`，内置 70+ 个财务与系统工具)。
 
 ---

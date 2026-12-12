@@ -1,13 +1,13 @@
 import { randomUUID } from "node:crypto";
 import type { AccountCurrency, Transfer } from "../../shared/types";
 import { transferInputSchema, transferPatchSchema } from "../../shared/schemas";
+import { transferAmountError, transferFeeMinor } from "../../shared/transfer-amounts";
 import { ConflictError, NotFoundError } from "../errors";
-import { isoNow, type TransferInput, type TransferPatch, type TransferRow } from "./base";
+import { isoNow, nextIsoAfter, type TransferInput, type TransferPatch, type TransferRow } from "./base";
 import { MovementFunds } from "./movements";
 
 /**
- * Transfers between accounts. Principal moves between the two accounts; only a CNY debit/credit
- * difference becomes one fee expense.
+ * Post each side in its account currency. Only transfers between CNY accounts can create a fee expense.
  */
 export abstract class TransferFunds extends MovementFunds {
   protected transferFromRow(row: TransferRow): Transfer {
@@ -16,9 +16,10 @@ export abstract class TransferFunds extends MovementFunds {
       fromAccountId: row.from_account_id,
       toAccountId: row.to_account_id,
       currency: row.currency,
+      toCurrency: row.to_currency,
       debitedMinor: Number(row.debited_minor),
       creditedMinor: Number(row.credited_minor),
-      feeMinor: Number(row.debited_minor) - Number(row.credited_minor),
+      feeMinor: transferFeeMinor(row.currency, row.to_currency, Number(row.debited_minor), Number(row.credited_minor)),
       feeTransactionId: row.fee_transaction_id,
       localDate: row.local_date,
       note: row.note,
@@ -31,8 +32,9 @@ export abstract class TransferFunds extends MovementFunds {
   getTransfer(id: string): Transfer {
     const row = this.database
       .prepare(
-        `SELECT t.*, a.currency FROM transfers t
-      JOIN accounts a ON a.id = t.from_account_id WHERE t.id = ?`
+        `SELECT t.*, source.currency, destination.currency AS to_currency FROM transfers t
+      JOIN accounts source ON source.id = t.from_account_id
+      JOIN accounts destination ON destination.id = t.to_account_id WHERE t.id = ?`
       )
       .get(id) as TransferRow | undefined;
     if (!row) throw new NotFoundError("转账不存在");
@@ -44,7 +46,9 @@ export abstract class TransferFunds extends MovementFunds {
     return (
       this.database
         .prepare(
-          `SELECT t.*, a.currency FROM transfers t JOIN accounts a ON a.id = t.from_account_id
+          `SELECT t.*, source.currency, destination.currency AS to_currency FROM transfers t
+      JOIN accounts source ON source.id = t.from_account_id
+      JOIN accounts destination ON destination.id = t.to_account_id
       ${where} ORDER BY t.local_date DESC, t.created_at DESC`
         )
         .all() as unknown as TransferRow[]
@@ -55,25 +59,21 @@ export abstract class TransferFunds extends MovementFunds {
     const transfer = this.getTransfer(id);
     const desired = new Map<string, number>();
     if (!transfer.deletedAt) {
-      desired.set(transfer.fromAccountId, -transfer.creditedMinor);
+      desired.set(transfer.fromAccountId, -(transfer.debitedMinor - transfer.feeMinor));
       desired.set(transfer.toAccountId, transfer.creditedMinor);
     }
     this.reconcileSource("transfer", id, desired, transfer.localDate, requestId);
   }
 
-  protected validateTransferAccounts(
-    fromId: string,
-    toId: string,
+  protected validateTransferAmounts(
+    fromCurrency: AccountCurrency,
+    toCurrency: AccountCurrency,
     debitedMinor: number,
     creditedMinor: number
-  ): AccountCurrency {
-    const from = this.activeAccount(fromId);
-    const to = this.activeAccount(toId);
-    if (from.currency !== to.currency) throw new ConflictError("转账账户币种必须相同");
-    if (from.currency !== "CNY" && debitedMinor !== creditedMinor) {
-      throw new ConflictError("外币账户转账暂不支持手续费，扣款与到账金额必须相同");
-    }
-    return from.currency;
+  ): number {
+    const error = transferAmountError(fromCurrency, toCurrency, debitedMinor, creditedMinor);
+    if (error) throw new ConflictError(error);
+    return transferFeeMinor(fromCurrency, toCurrency, debitedMinor, creditedMinor);
   }
 
   createTransfer(rawInput: TransferInput): Transfer {
@@ -82,9 +82,13 @@ export abstract class TransferFunds extends MovementFunds {
       { id: string } | undefined;
     if (existing) return this.getTransfer(existing.id);
     if (!this.isEnabled()) throw new ConflictError("请先启用资金追踪");
-    this.validateTransferAccounts(input.fromAccountId, input.toAccountId, input.debitedMinor, input.creditedMinor);
+    const feeMinor = this.validateTransferAmounts(
+      this.activeAccount(input.fromAccountId).currency,
+      this.activeAccount(input.toAccountId).currency,
+      input.debitedMinor,
+      input.creditedMinor
+    );
     return this.savepoint(() => {
-      const feeMinor = input.debitedMinor - input.creditedMinor;
       let feeTransactionId: string | null = null;
       if (feeMinor > 0) {
         const categoryId = input.feeCategoryId ?? this.setting("funds.default_fee_category_id");
@@ -148,13 +152,21 @@ export abstract class TransferFunds extends MovementFunds {
       note: input.note === undefined ? current.note : input.note,
       requestId: input.requestId
     });
-    this.validateTransferAccounts(merged.fromAccountId, merged.toAccountId, merged.debitedMinor, merged.creditedMinor);
+    const fromCurrency = this.activeAccount(merged.fromAccountId).currency;
+    const toCurrency = this.activeAccount(merged.toAccountId).currency;
+    if (fromCurrency !== current.currency && input.debitedMinor === undefined) {
+      throw new ConflictError(`转出账户币种已变更，请填写实际扣款金额（${fromCurrency}）`);
+    }
+    if (toCurrency !== current.toCurrency && input.creditedMinor === undefined) {
+      throw new ConflictError(`转入账户币种已变更，请填写实际到账金额（${toCurrency}）`);
+    }
+    const feeMinor = this.validateTransferAmounts(fromCurrency, toCurrency, merged.debitedMinor, merged.creditedMinor);
     return this.savepoint(() => {
-      const feeMinor = merged.debitedMinor - merged.creditedMinor;
       let feeTransactionId = current.feeTransactionId;
       if (feeMinor === 0 && feeTransactionId) {
         const fee = this.ledger.getTransaction(feeTransactionId, true);
         if (!fee.deletedAt) this.ledger.softDeleteTransaction(fee.id, "user", fee.updatedAt);
+        feeTransactionId = null;
       } else if (feeMinor > 0) {
         let categoryId = merged.feeCategoryId ?? this.setting("funds.default_fee_category_id");
         if (!categoryId && feeTransactionId) {
@@ -192,7 +204,7 @@ export abstract class TransferFunds extends MovementFunds {
           ).id;
         }
       }
-      const now = isoNow();
+      const now = nextIsoAfter(current.updatedAt);
       this.database
         .prepare(
           `UPDATE transfers SET from_account_id = ?, to_account_id = ?, debited_minor = ?,
@@ -220,10 +232,10 @@ export abstract class TransferFunds extends MovementFunds {
     if (transfer.updatedAt !== input.expectedUpdatedAt) throw new ConflictError("转账已经更新，请刷新后重试");
     if (transfer.deletedAt) return transfer;
     return this.savepoint(() => {
-      const now = isoNow();
-      if (transfer.feeTransactionId) {
-        const fee = this.ledger.getTransaction(transfer.feeTransactionId, false);
-        this.ledger.softDeleteTransaction(fee.id, "user", fee.updatedAt);
+      const now = nextIsoAfter(transfer.updatedAt);
+      if (transfer.feeMinor > 0 && transfer.feeTransactionId) {
+        const fee = this.ledger.getTransaction(transfer.feeTransactionId, true);
+        if (!fee.deletedAt) this.ledger.softDeleteTransaction(fee.id, "user", fee.updatedAt);
       }
       this.database.prepare("UPDATE transfers SET deleted_at = ?, updated_at = ? WHERE id = ?").run(now, now, id);
       this.reconcileTransfer(id, input.requestId);
@@ -236,9 +248,12 @@ export abstract class TransferFunds extends MovementFunds {
     const transfer = this.getTransfer(id);
     if (transfer.updatedAt !== input.expectedUpdatedAt) throw new ConflictError("转账已经更新，请刷新后重试");
     if (!transfer.deletedAt) return transfer;
+    if (transfer.feeMinor > 0 && !transfer.feeTransactionId) {
+      throw new ConflictError("这笔转账的手续费账目已永久删除，无法恢复转账");
+    }
     return this.savepoint(() => {
-      if (transfer.feeTransactionId) this.ledger.restoreTransaction(transfer.feeTransactionId);
-      const now = isoNow();
+      if (transfer.feeMinor > 0 && transfer.feeTransactionId) this.ledger.restoreTransaction(transfer.feeTransactionId);
+      const now = nextIsoAfter(transfer.updatedAt);
       this.database.prepare("UPDATE transfers SET deleted_at = NULL, updated_at = ? WHERE id = ?").run(now, id);
       this.reconcileTransfer(id, input.requestId);
 

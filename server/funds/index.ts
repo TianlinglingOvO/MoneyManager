@@ -360,8 +360,9 @@ export class FundsService extends AdjustmentFunds {
       t.to_account_id AS toAccountId, a.currency, t.debited_minor AS debitedMinor,
       t.credited_minor AS creditedMinor, t.fee_transaction_id AS feeTransactionId,
       t.local_date AS localDate, t.note, t.request_id AS requestId, t.created_at AS createdAt,
-      t.updated_at AS updatedAt, t.deleted_at AS deletedAt FROM transfers t
-      JOIN accounts a ON a.id = t.from_account_id ORDER BY t.created_at, t.id`
+      t.updated_at AS updatedAt, t.deleted_at AS deletedAt, b.currency AS toCurrency FROM transfers t
+      JOIN accounts a ON a.id = t.from_account_id JOIN accounts b ON b.id = t.to_account_id
+      ORDER BY t.created_at, t.id`
       )
       .all() as ExportRow[];
     const adjustments = this.database

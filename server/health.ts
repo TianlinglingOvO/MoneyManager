@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 import type { HealthIssue, HealthIssueType, HealthReport, Transaction } from "../shared/types";
 import { budgetMonthSchema } from "../shared/schemas";
+import { transferFeeMinor } from "../shared/transfer-amounts";
 import type { BudgetService } from "./budgets";
 import { ConflictError } from "./errors";
 import type { LedgerRepository } from "./repository";
@@ -649,11 +650,18 @@ export class HealthService {
     });
 
     const transfers = this.database
-      .prepare(`SELECT * FROM transfers WHERE local_date BETWEEN ? AND ?`)
+      .prepare(
+        `SELECT t.*, source.currency, destination.currency AS to_currency FROM transfers t
+        JOIN accounts source ON source.id = t.from_account_id
+        JOIN accounts destination ON destination.id = t.to_account_id
+        WHERE t.local_date BETWEEN ? AND ?`
+      )
       .all(monthStart, monthEnd) as unknown as Array<{
       id: string;
       from_account_id: string;
       to_account_id: string;
+      currency: string;
+      to_currency: string;
       credited_minor: number;
       debited_minor: number;
       fee_transaction_id: string | null;
@@ -662,16 +670,15 @@ export class HealthService {
     }>;
     transfers.forEach((transfer) => {
       const expected = new Map<string, number>();
+      const debited = Number(transfer.debited_minor);
+      const credited = Number(transfer.credited_minor);
+      const fee = transferFeeMinor(transfer.currency, transfer.to_currency, debited, credited);
       if (!transfer.deleted_at) {
-        expected.set(transfer.from_account_id, -Number(transfer.credited_minor));
-        expected.set(transfer.to_account_id, Number(transfer.credited_minor));
+        expected.set(transfer.from_account_id, -(debited - fee));
+        expected.set(transfer.to_account_id, credited);
       }
       checkImpact("transfer", transfer.id, expected, transfer.updated_at, "/funds");
-      if (
-        !transfer.deleted_at &&
-        Number(transfer.debited_minor) > Number(transfer.credited_minor) &&
-        !transfer.fee_transaction_id
-      ) {
+      if (!transfer.deleted_at && fee > 0 && !transfer.fee_transaction_id) {
         issue(
           "funds_mismatch",
           "critical",

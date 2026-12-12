@@ -315,6 +315,36 @@ describe("OpenClaw MCP", () => {
         }
       });
       expect(matters.listLoans({ borrowerId: borrower.id }).items[0]?.accountId).toBe(funds.resolveAccountId("支付宝"));
+
+      const hkd = funds.createAccount({
+        name: "港元卡",
+        icon: "港",
+        currency: "HKD",
+        openingBalanceMinor: 0,
+        aliases: []
+      });
+      const alipay = funds.resolveAccountId("支付宝");
+      const balance = funds.getAccount(alipay).balanceMinor;
+      const exchange = await client.callTool({
+        name: "direct_transfer_funds",
+        arguments: {
+          requestId: "funds-exchange-mcp-001",
+          fromAccount: "支付宝",
+          toAccount: "港元卡",
+          debitedAmount: 100,
+          creditedAmount: 108.5,
+          localDate: "2026-08-23"
+        }
+      });
+      expect(exchange.isError).not.toBe(true);
+      expect(funds.getAccount(alipay).balanceMinor).toBe(balance - 10_000);
+      expect(funds.getAccount(hkd.id).balanceMinor).toBe(10_850);
+      const operation = context.database
+        .prepare("SELECT id FROM openclaw_operations WHERE request_id = ?")
+        .get("funds-exchange-mcp-001") as { id: string };
+      openclaw.undo(operation.id, "user");
+      expect(funds.getAccount(alipay).balanceMinor).toBe(balance);
+      expect(funds.getAccount(hkd.id).balanceMinor).toBe(0);
     } finally {
       await client.close();
       await server.close();

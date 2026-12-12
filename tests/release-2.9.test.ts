@@ -372,7 +372,11 @@ describe("2.9.0 接口修正与新能力", () => {
       dflt_value: string | null;
     }>;
     expect(columns.find((column) => column.name === "is_fixed")?.dflt_value).toBe("0");
-    expect(context.database.prepare("SELECT version, name FROM schema_migrations WHERE version = 12").get()).toEqual({
+    expect(
+      context.database
+        .prepare("SELECT migration_version AS version, name FROM schema_migrations WHERE migration_version = 12")
+        .get()
+    ).toEqual({
       version: 12,
       name: "fixed_expense_categories"
     });

@@ -496,5 +496,19 @@
   {
     "version": 13,
     "tables": {}
+  },
+  {
+    "version": 14,
+    "tables": {}
+  },
+  {
+    "version": 15,
+    "tables": {
+      "schema_migrations": [
+        "migration_version",
+        "name",
+        "applied_at"
+      ]
+    }
   }
 ]

@@ -605,5 +605,70 @@ export const migrations: Migration[] = [
       "CREATE INDEX idx_subscription_payments_subscription_date ON subscription_payments(subscription_id, local_date)",
       "CREATE UNIQUE INDEX idx_subscription_payments_ledger_transaction ON subscription_payments(ledger_transaction_id) WHERE ledger_transaction_id IS NOT NULL"
     ]
+  },
+  {
+    version: 14,
+    name: "support_cross_currency_transfers",
+    statements: [
+      `CREATE TABLE transfers_new (
+        id TEXT PRIMARY KEY,
+        from_account_id TEXT NOT NULL REFERENCES accounts(id),
+        to_account_id TEXT NOT NULL REFERENCES accounts(id),
+        debited_minor INTEGER NOT NULL CHECK (debited_minor > 0),
+        credited_minor INTEGER NOT NULL CHECK (credited_minor > 0),
+        fee_transaction_id TEXT REFERENCES transactions(id),
+        local_date TEXT NOT NULL,
+        note TEXT,
+        request_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        CHECK (from_account_id != to_account_id)
+      )`,
+      `INSERT INTO transfers_new(id, from_account_id, to_account_id, debited_minor, credited_minor, fee_transaction_id,
+        local_date, note, request_id, created_at, updated_at, deleted_at)
+      SELECT id, from_account_id, to_account_id, debited_minor, credited_minor, fee_transaction_id,
+        local_date, note, request_id, created_at, updated_at, deleted_at FROM transfers`,
+      "DROP TABLE transfers",
+      "ALTER TABLE transfers_new RENAME TO transfers",
+      "CREATE UNIQUE INDEX idx_transfers_request_id ON transfers(request_id) WHERE request_id IS NOT NULL",
+      "CREATE INDEX idx_transfers_date ON transfers(deleted_at, local_date)"
+    ]
+  },
+  {
+    version: 15,
+    name: "detach_retired_transfer_fees_and_guard_downgrade",
+    statements: [
+      `CREATE TABLE transfers_new (
+        id TEXT PRIMARY KEY,
+        from_account_id TEXT NOT NULL REFERENCES accounts(id),
+        to_account_id TEXT NOT NULL REFERENCES accounts(id),
+        debited_minor INTEGER NOT NULL CHECK (debited_minor > 0),
+        credited_minor INTEGER NOT NULL CHECK (credited_minor > 0),
+        fee_transaction_id TEXT REFERENCES transactions(id) ON DELETE SET NULL,
+        local_date TEXT NOT NULL,
+        note TEXT,
+        request_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        deleted_at TEXT,
+        CHECK (from_account_id != to_account_id)
+      )`,
+      `INSERT INTO transfers_new(id, from_account_id, to_account_id, debited_minor, credited_minor, fee_transaction_id,
+        local_date, note, request_id, created_at, updated_at, deleted_at)
+      SELECT t.id, t.from_account_id, t.to_account_id, t.debited_minor, t.credited_minor,
+        CASE WHEN source.currency = 'CNY' AND destination.currency = 'CNY' AND t.debited_minor > t.credited_minor
+          THEN t.fee_transaction_id END,
+        t.local_date, t.note, t.request_id, t.created_at, t.updated_at, t.deleted_at
+      FROM transfers t
+      JOIN accounts source ON source.id = t.from_account_id
+      JOIN accounts destination ON destination.id = t.to_account_id`,
+      "DROP TABLE transfers",
+      "ALTER TABLE transfers_new RENAME TO transfers",
+      "CREATE UNIQUE INDEX idx_transfers_request_id ON transfers(request_id) WHERE request_id IS NOT NULL",
+      "CREATE INDEX idx_transfers_date ON transfers(deleted_at, local_date)",
+      // SMB 2.12 and earlier unconditionally read the legacy name during startup.
+      "ALTER TABLE schema_migrations RENAME COLUMN version TO migration_version"
+    ]
   }
 ];

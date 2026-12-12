@@ -16,8 +16,11 @@ export function requireLedger(database) {
       .map(({ name }) => name)
   );
   if (!tables.has("schema_migrations")) throw new Error("该文件缺少 SMB 账本表：schema_migrations。");
-  const versions = database.prepare("SELECT version FROM schema_migrations ORDER BY version").all();
-  if (versions.length === 0 || versions.some(({ version }, index) => version !== index + 1)) {
+  const versions = database
+    .prepare("SELECT * FROM schema_migrations ORDER BY 1")
+    .all()
+    .map((row) => row.migration_version ?? row.version);
+  if (versions.length === 0 || versions.some((version, index) => version !== index + 1)) {
     throw new Error("SMB 快照的数据库迁移记录缺失或不连续。");
   }
   const appliedVersion = versions.length;

@@ -167,7 +167,7 @@ export const auditLogs = sqliteTable(
 );
 
 export const schemaMigrations = sqliteTable("schema_migrations", {
-  version: integer("version").primaryKey(),
+  version: integer("migration_version").primaryKey(),
   name: text("name").notNull(),
   appliedAt: text("applied_at").notNull()
 });
@@ -467,7 +467,7 @@ export const transfers = sqliteTable(
       .references(() => accounts.id),
     debitedMinor: integer("debited_minor").notNull(),
     creditedMinor: integer("credited_minor").notNull(),
-    feeTransactionId: text("fee_transaction_id").references(() => transactions.id),
+    feeTransactionId: text("fee_transaction_id").references(() => transactions.id, { onDelete: "set null" }),
     localDate: text("local_date").notNull(),
     note: text("note"),
     requestId: text("request_id"),

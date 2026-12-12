@@ -283,9 +283,6 @@ export const transferInputSchema = z
     if (value.fromAccountId === value.toAccountId) {
       context.addIssue({ code: "custom", path: ["toAccountId"], message: "转出和转入账户不能相同" });
     }
-    if (value.debitedMinor < value.creditedMinor) {
-      context.addIssue({ code: "custom", path: ["creditedMinor"], message: "到账金额不能大于实际扣款金额" });
-    }
   });
 
 export const transferPatchSchema = z
@@ -307,13 +304,6 @@ export const transferPatchSchema = z
   .superRefine((value, context) => {
     if (value.fromAccountId && value.toAccountId && value.fromAccountId === value.toAccountId) {
       context.addIssue({ code: "custom", path: ["toAccountId"], message: "转出和转入账户不能相同" });
-    }
-    if (
-      value.debitedMinor !== undefined &&
-      value.creditedMinor !== undefined &&
-      value.debitedMinor < value.creditedMinor
-    ) {
-      context.addIssue({ code: "custom", path: ["creditedMinor"], message: "到账金额不能大于实际扣款金额" });
     }
   });
 

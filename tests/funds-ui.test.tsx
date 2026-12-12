@@ -494,6 +494,7 @@ describe("资金页面", () => {
       fromAccountId: account.id,
       toAccountId: savings.id,
       currency: "CNY",
+      toCurrency: "CNY",
       debitedMinor: 10_100,
       creditedMinor: 10_000,
       feeMinor: 100,
@@ -525,6 +526,70 @@ describe("资金页面", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "删除转账" }));
     await waitFor(() => expect(remove).toHaveBeenCalledWith(transfer.id, transfer.updatedAt));
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("转账可选港元与比索账户，分别标记扣款和到账币种", async () => {
+    const hkd: Account = { ...account, id: "22222222-2222-4222-8222-222222222222", name: "港元卡", currency: "HKD" };
+    const php: Account = { ...account, id: "33333333-3333-4333-8333-333333333333", name: "比索钱包", currency: "PHP" };
+    const accounts = [account, hkd, php];
+    const transferred: Transfer = {
+      id: "44444444-4444-4444-8444-444444444444",
+      fromAccountId: account.id,
+      toAccountId: php.id,
+      currency: "CNY",
+      toCurrency: "PHP",
+      debitedMinor: 1_000,
+      creditedMinor: 8_000,
+      feeMinor: 0,
+      feeTransactionId: null,
+      localDate: "2026-08-24",
+      note: null,
+      createdAt: "2026-08-24T00:00:00.000Z",
+      updatedAt: "2026-08-24T00:00:00.000Z",
+      deletedAt: null
+    };
+    vi.spyOn(api, "fundsSummary").mockResolvedValue(summary({ accountCount: accounts.length, accounts }));
+    const accountQuery = vi.spyOn(api, "accounts").mockResolvedValue(accounts);
+    vi.spyOn(api, "accountMovements").mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 30 });
+    vi.spyOn(api, "categories").mockResolvedValue([]);
+    const list = vi.spyOn(api, "transfers").mockResolvedValue([]);
+    const save = vi.spyOn(api, "createTransfer").mockImplementation(async () => {
+      list.mockResolvedValue([transferred]);
+      accountQuery.mockResolvedValue([
+        { ...account, balanceMinor: account.balanceMinor - transferred.debitedMinor },
+        hkd,
+        { ...php, balanceMinor: php.balanceMinor + transferred.creditedMinor }
+      ]);
+      return transferred;
+    });
+
+    renderPage();
+    fireEvent.click(await screen.findByRole("button", { name: "转账" }));
+    const form = within(await screen.findByRole("dialog", { name: "记录转账" }));
+    fireEvent.change(form.getByLabelText("实际扣款（CNY）"), { target: { value: "10" } });
+    fireEvent.change(form.getByLabelText("实际到账（HKD）"), { target: { value: "11" } });
+    fireEvent.click(form.getByRole("combobox", { name: "转入账户" }));
+    expect(form.getByRole("option", { name: /港元卡/ })).toBeInTheDocument();
+    fireEvent.click(form.getByRole("option", { name: /比索钱包/ }));
+    expect(form.getByLabelText("实际到账（PHP）")).toHaveValue("");
+    fireEvent.change(form.getByLabelText("实际到账（PHP）"), { target: { value: "80" } });
+    expect(form.queryByText(/手续费分类/)).not.toBeInTheDocument();
+    fireEvent.click(form.getByRole("button", { name: "确认转账" }));
+    await waitFor(() =>
+      expect(save).toHaveBeenCalledWith(
+        expect.objectContaining({
+          fromAccountId: account.id,
+          toAccountId: php.id,
+          debitedMinor: 1_000,
+          creditedMinor: 8_000
+        })
+      )
+    );
+    const row = (await screen.findByText("微信 → 比索钱包")).closest(".funds-transfer-row") as HTMLElement;
+    expect(within(row).getByText("扣款 ¥10.00")).toBeInTheDocument();
+    expect(within(row).getByText("₱80.00")).toBeInTheDocument();
+    const phpCard = screen.getByRole("button", { name: /比索钱包\s*PHP 账户/ }).closest("article") as HTMLElement;
+    expect(await within(phpCard).findByText("₱1,030.00")).toBeInTheDocument();
   });
 
   it("校准记录可逐页加载且展开状态保持不变", async () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { DatabaseSync } from "node:sqlite";
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { migrations } from "../db/migrations";
@@ -61,7 +61,11 @@ describe("数据库升级", () => {
       upgraded.prepare("SELECT include_notes FROM ai_reports LIMIT 1").get() as { include_notes?: number } | undefined
     ).toBeUndefined();
     expect((upgraded.prepare("PRAGMA synchronous").get() as { synchronous: number }).synchronous).toBe(2);
-    expect(upgraded.prepare("SELECT version, name FROM schema_migrations WHERE version = 9").get()).toEqual({
+    expect(
+      upgraded
+        .prepare("SELECT migration_version AS version, name FROM schema_migrations WHERE migration_version = 9")
+        .get()
+    ).toEqual({
       version: 9,
       name: "lightweight_funds"
     });
@@ -98,6 +102,106 @@ describe("数据库升级", () => {
     expect(readdirSync(backupLocalDir).some((name) => name.startsWith("money-pre-migration-"))).toBe(true);
     upgraded.close();
   });
+  it.each([13, 14])("从数据库 v%s 升级保留转账和索引，并解绑已退役的手续费", (oldVersion) => {
+    const directory = mkdtempSync(path.join(tmpdir(), "money-manager-migration-"));
+    directories.push(directory);
+    const databasePath = path.join(directory, "ledger.sqlite");
+    const backupLocalDir = path.join(directory, "backups");
+    const old = new DatabaseSync(databasePath);
+    const time = "2026-08-23T04:00:00.000Z";
+    old.exec("PRAGMA foreign_keys = OFF");
+    for (const migration of migrations.filter(({ version }) => version <= oldVersion)) {
+      for (const statement of migration.statements) old.exec(statement);
+      old.prepare("INSERT INTO schema_migrations VALUES (?, ?, ?)").run(migration.version, migration.name, time);
+    }
+    const account = old.prepare(`INSERT INTO accounts
+      (id, name, normalized_name, icon, opening_balance_minor, opened_on, is_archived, created_at, updated_at, currency)
+      VALUES (?, ?, ?, '币', 0, '2026-08-23', 0, ?, ?, ?)`);
+    for (const [id, currency] of [
+      ["cny", "CNY"],
+      ["savings", "CNY"],
+      ["hkd", "HKD"]
+    ] as const) {
+      account.run(id, id, id, time, time, currency);
+    }
+    old
+      .prepare(
+        `INSERT INTO categories
+      (id, kind, name, icon, color, sort_order, is_archived, created_at, updated_at)
+      VALUES ('fees', 'expense', '手续费', '费', '#123456', 0, 0, ?, ?)`
+      )
+      .run(time, time);
+    old
+      .prepare(
+        `INSERT INTO transactions
+      (id, kind, amount_minor, currency, category_id, occurred_at, local_date, source, created_at, updated_at, deleted_at)
+      VALUES ('retired-fee', 'expense', 10, 'CNY', 'fees', '2026-08-23', '2026-08-23', 'user', ?, ?, ?)`
+      )
+      .run(time, time, time);
+    const destination = oldVersion === 14 ? "hkd" : "savings";
+    old
+      .prepare(
+        `INSERT INTO transfers (id, from_account_id, to_account_id, debited_minor, credited_minor,
+      local_date, request_id, created_at, updated_at, deleted_at, fee_transaction_id)
+      VALUES ('existing', 'cny', ?, 500, ?, '2026-08-23', 'existing-request', ?, ?, ?, 'retired-fee')`
+      )
+      .run(destination, oldVersion === 14 ? 540 : 500, time, time, time);
+    const saved = old.prepare("SELECT * FROM transfers").get();
+    old.close();
+
+    const upgraded = createDatabase(loadConfig({ nodeEnv: "test", databasePath, backupLocalDir }));
+    try {
+      expect(upgraded.prepare("SELECT * FROM transfers").get()).toEqual({ ...saved, fee_transaction_id: null });
+      expect(upgraded.prepare("SELECT deleted_at FROM transactions WHERE id = 'retired-fee'").get()).toEqual({
+        deleted_at: time
+      });
+      expect(() => upgraded.prepare("SELECT version FROM schema_migrations")).toThrow("no such column: version");
+      expect(upgraded.prepare("SELECT MAX(migration_version) AS version FROM schema_migrations").get()).toEqual({
+        version: migrations.at(-1)!.version
+      });
+      expect(upgraded.prepare("PRAGMA foreign_key_check").all()).toEqual([]);
+      expect(upgraded.prepare("PRAGMA index_list(transfers)").all()).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ name: "idx_transfers_request_id", unique: 1, partial: 1 }),
+          expect.objectContaining({ name: "idx_transfers_date" })
+        ])
+      );
+      upgraded
+        .prepare(
+          `INSERT INTO transfers (id, from_account_id, to_account_id, debited_minor, credited_minor,
+        local_date, request_id, created_at, updated_at)
+        VALUES ('exchange', 'cny', 'hkd', 500, 540, '2026-08-23', 'exchange-request', ?, ?)`
+        )
+        .run(time, time);
+      expect(upgraded.prepare("SELECT credited_minor FROM transfers WHERE id = 'exchange'").get()).toEqual({
+        credited_minor: 540
+      });
+      expect(readdirSync(backupLocalDir).some((name) => name.startsWith("money-pre-migration-"))).toBe(true);
+    } finally {
+      upgraded.close();
+    }
+  });
+
+  it("比当前程序更新的迁移版本会在写入前拒绝打开", () => {
+    const directory = mkdtempSync(path.join(tmpdir(), "money-manager-migration-"));
+    directories.push(directory);
+    const config = loadConfig({
+      nodeEnv: "test",
+      databasePath: path.join(directory, "ledger.sqlite"),
+      backupLocalDir: path.join(directory, "backups")
+    });
+    const database = createDatabase(config);
+    database
+      .prepare("INSERT INTO schema_migrations VALUES (?, 'future', '2026-08-23')")
+      .run(migrations.at(-1)!.version + 1);
+    database.close();
+    const before = readFileSync(config.databasePath);
+
+    expect(() => createDatabase(config)).toThrow("账本来自较新的 SMB");
+    expect(readFileSync(config.databasePath)).toEqual(before);
+    expect(readdirSync(directory)).toEqual(["ledger.sqlite"]);
+  });
+
   it("从 v9 升级会为旧账户补 CNY，并按激活时间安全回填历史基线", () => {
     const database = new DatabaseSync(":memory:");
     migrations

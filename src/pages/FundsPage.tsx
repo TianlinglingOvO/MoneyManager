@@ -146,10 +146,14 @@ export function FundsPage() {
       transfer.deletedAt
         ? api.restoreTransfer(transfer.id, transfer.updatedAt)
         : api.deleteTransfer(transfer.id, transfer.updatedAt),
-    onSuccess: () => {
+    onSuccess: async () => {
       setTransferToDelete(null);
-      void queryClient.invalidateQueries({ queryKey: ["funds"] });
-      void queryClient.invalidateQueries({ queryKey: ["transactions"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["funds"] }),
+        queryClient.invalidateQueries({ queryKey: ["accounts"] }),
+        queryClient.invalidateQueries({ queryKey: ["transactions"] }),
+        queryClient.invalidateQueries({ queryKey: ["insights"] })
+      ]);
     }
   });
 
@@ -286,7 +290,7 @@ export function FundsPage() {
           <div className="section-title section-title--row">
             <div>
               <h2>转账记录</h2>
-              <p>人民币账户的扣到账差额可记录手续费；外币按原币等额转账。</p>
+              <p>不同币种按实际扣款和到账记录。人民币账户之间的差额可记录手续费。</p>
             </div>
             <button
               type="button"
@@ -309,6 +313,11 @@ export function FundsPage() {
               setTransferToDelete(transfer);
             }}
           />
+          {removeTransfer.isError && !transferToDelete && (
+            <p className="form-error" role="alert">
+              {removeTransfer.error instanceof Error ? removeTransfer.error.message : "恢复转账失败"}
+            </p>
+          )}
         </section>
       </div>
 

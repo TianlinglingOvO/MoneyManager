@@ -38,7 +38,7 @@ curl -fsS http://127.0.0.1:8788/health
 npm run service:install:macos -- --rollback
 ```
 
-回退只切换自启配置。若换目录时也升级了数据库结构，先按恢复指南确认旧程序能打开实际使用的账本。
+回退只切换自启配置。若换目录时也升级了数据库结构，先确认旧程序兼容当前账本。需要退回 2.12.0 时，先按恢复指南准备升级前的快照。 [回退到旧版 SMB](RECOVERY.md#回退到旧版-smb)
 
 只修改服务当前读取的环境文件时，用 `sudo launchctl kickstart -k system/com.sutady.moneybook` 重启。切换恢复账本时，先暂停写入并卸载服务，更新实际生效的 `DATABASE_PATH`，再从原 plist 路径重新加载。 [如何找到生效配置](RECOVERY.md#修改服务实际使用的配置)
 

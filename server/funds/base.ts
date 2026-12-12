@@ -78,6 +78,7 @@ export interface TransferRow {
   from_account_id: string;
   to_account_id: string;
   currency: AccountCurrency;
+  to_currency: AccountCurrency;
   debited_minor: number;
   credited_minor: number;
   fee_transaction_id: string | null;

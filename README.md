@@ -137,7 +137,7 @@ npm run backup:verify-restore
 | `src/` | React PWA（页面、组件、样式），手机和电脑共用 |
 | `server/` | 领域服务（账本、资金、事项各按职责分文件，另有预算、体检、备份、OpenClaw），REST 路由在 `server/routes/`，MCP 工具在 `server/mcp/` |
 | `shared/` | API、MCP 和前端共用的 Zod 校验、类型与纯规则 |
-| `db/` | SQLite 迁移（当前版本 13）和由测试校验的结构参考 |
+| `db/` | SQLite 迁移（当前版本 15）和由测试校验的结构参考 |
 | `tests/` | 每个测试都使用独立的临时数据库，不会碰正式账本 |
 | `scripts/` | 启动、自启动、快照、恢复和授权脚本 |
 | `deploy/` | Cloudflare 与 OpenClaw 的无密钥配置模板 |

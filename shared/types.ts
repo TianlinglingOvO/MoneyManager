@@ -125,6 +125,7 @@ export interface Transfer {
   fromAccountId: string;
   toAccountId: string;
   currency: AccountCurrency;
+  toCurrency: AccountCurrency;
   debitedMinor: number;
   creditedMinor: number;
   feeMinor: number;

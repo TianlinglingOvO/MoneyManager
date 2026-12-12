@@ -216,7 +216,7 @@ export function registerFundsTools(
     "direct_transfer_funds",
     {
       description:
-        "direct 模式下在两个人民币账户间转账。实际扣款不得小于到账金额，差额记作手续费支出；没有默认手续费分类时必须先询问用户。",
+        "direct 模式下在不同账户间转账。扣款和到账分别使用各自账户的币种，跨币种时须由用户确认两边的实际金额，不得猜测汇率。同币种外币须等额；两个人民币账户间的扣到账差额记作手续费，没有默认手续费分类时须先询问用户。",
       inputSchema: {
         requestId,
         fromAccount: accountReference,
