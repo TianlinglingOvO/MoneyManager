@@ -23,7 +23,7 @@ Use Node.js 22+; prefer `npm.cmd` on Windows:
 - `npm.cmd run backup:snapshot -- <label>`: create and integrity-check a pre-deployment SQLite snapshot.
 - `npm run backup:verify-restore -- [snapshot] [--no-record-status]`: restore a snapshot in a disposable directory, boot an isolated service, compare counts, and recheck SQLite. The option leaves the configured ledger untouched.
 - `npm run backup:restore -- <snapshot> --to <unused-database-path> [--identity <age-key>]`: validate a local or encrypted snapshot and restore to a new file before switching the service configuration.
-- `npm run service:install:macos` registers the existing Node supervisor as a launch daemon on macOS. `npm run package:release` assembles and verifies a prebuilt archive for the build host.
+- `npm run service:install:macos` registers the existing Node supervisor as a launch daemon on macOS. `npm run tunnel:install:macos` installs the optional dedicated connector. The Finder wrappers in `macOS/` call the same controller as `npm run service:macos -- status` (also `start` or `stop`). `npm run package:release` assembles and verifies a prebuilt archive for the build host.
 
 ## Coding Style & Naming Conventions
 

@@ -34,6 +34,8 @@ When you want it, OpenClaw or any other MCP-capable AI assistant can record entr
 
 Use the latest patch release of **Node.js 22 LTS**. GitHub Releases provides prebuilt archives for Apple silicon and Intel Macs, Windows x64, and Linux x64. See the [release package guide](docs/RELEASE.md) and the [Mac mini deployment and Windows migration guide](docs/DEPLOYMENT-MACOS.md) (Chinese).
 
+After installing the macOS system service, use the Finder shortcuts in `macOS/` or run `npm run service:macos -- status` (also `start` or `stop`). Stop disables automatic startup for SMB and its dedicated tunnel until you start them again.
+
 To build from source on macOS or Linux:
 
 ```bash

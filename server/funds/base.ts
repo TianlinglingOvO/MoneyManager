@@ -156,11 +156,7 @@ export function hashRequest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-export function nextIsoAfter(current: string): string {
-  const currentMs = Date.parse(current);
-  const minimum = Number.isFinite(currentMs) ? currentMs + 1 : Date.now();
-  return new Date(Math.max(Date.now(), minimum)).toISOString();
-}
+export { nextIsoAfter } from "../next-iso-after";
 
 export function isoNow(): string {
   return new Date().toISOString();

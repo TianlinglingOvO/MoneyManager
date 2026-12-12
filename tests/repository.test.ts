@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { TestContext } from "./helpers";
 import { createTestContext, expenseCategory, transactionInput } from "./helpers";
 
@@ -104,6 +104,25 @@ describe("账本仓库", () => {
       .run("2026-06-01T00:00:00.000Z", created.id);
     expect(context.repository.purgeExpiredTrash(new Date("2026-08-03T00:00:00.000Z"))).toBe(1);
     expect(context.repository.listTransactions({ deleted: "all" }).total).toBe(0);
+  });
+
+  it("同一毫秒内修改、删除和恢复都必须推进账目版本", () => {
+    const repository = context.repository;
+    const category = expenseCategory(context);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      const created = repository.createTransaction(transactionInput(category.id));
+      const edited = repository.updateTransaction(created.id, { note: "edit" });
+      const deleted = repository.softDeleteTransaction(created.id);
+      expect(() => repository.permanentlyDeleteTransaction(created.id, edited.updatedAt, "PERMANENT_DELETE")).toThrow(
+        "已经变化"
+      );
+      const restored = repository.restoreTransaction(created.id);
+      const versions = [created, edited, deleted, restored].map((entry) => Date.parse(entry.updatedAt));
+      expect(versions).toEqual([0, 1, 2, 3].map((offset) => Date.now() + offset));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("永久删除只接受回收站账目并使用最新版本保护", () => {

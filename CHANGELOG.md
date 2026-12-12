@@ -2,13 +2,23 @@
 
 All notable SMB changes are recorded here. The version in `package.json` is canonical.
 
-## 2.13.0 — Unreleased
+## 2.14.0 — 2026-12-12
+
+- Added Finder and CLI controls to start, stop and check the macOS system service and its optional dedicated Cloudflare Tunnel. Stopping disables automatic startup until the next explicit start.
+- Added a dedicated macOS tunnel installer using a private token file and a check for an authenticated origin. Existing installations can continue using their service configuration.
+- Fixed stale transaction versions when editing, moving to trash, restoring or refunding within one millisecond. An old version can no longer authorize permanent deletion after a same-tick soft delete.
+- Added version, documentation, installer preview and archive checks. Normalized Windows checkout line endings for TypeScript declaration modules.
+
+## 2.13.0 — 2026-12-12 (included in 2.14.0)
+
+- Added transfers between accounts in different currencies. Each account records its actual amount, including exchanges into and out of HKD and PHP.
+- Migrations 14 and 15 preserve existing transfers, allow debit and credit in separate currencies, and detach retired fee entries so trash cleanup can finish. SMB 2.12.0 requires a pre-upgrade snapshot.
+
+## 2.12.0 — 2026-12-12 (included in 2.14.0)
 
 - Added macOS system startup through `launchd` and a Mac mini deployment guide covering Windows cutover and rollback.
 - Added a cross-platform CLI for restoring SQLite and age-encrypted snapshots to a new database file. Restore verification now shares the service's default database path and supports dry runs without recording a status in the configured ledger.
 - Added a manual GitHub Actions workflow for a draft release with prebuilt macOS, Windows, and Linux archives and SHA-256 checksums. These archives use a locally installed Node.js 22 runtime.
-- Added transfers between accounts in different currencies. Each account records its actual amount, including exchanges into and out of HKD and PHP.
-- Migrations 14 and 15 preserve existing transfers, allow debit and credit in separate currencies, and detach retired fee entries so trash cleanup can finish. SMB 2.12.0 requires a pre-upgrade snapshot.
 
 ## 2.11.0 — 2026-11-15
 

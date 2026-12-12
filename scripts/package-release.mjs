@@ -1,6 +1,6 @@
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { accessSync, constants, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -44,6 +44,8 @@ const files = [
   "scripts/verify-sqlite.mjs",
   "scripts/restore-backup.mjs"
 ];
+const macCommands = ["macOS/开启SMB.command", "macOS/完全关闭SMB.command", "macOS/查看状态.command"];
+if (platform === "macos") files.push(...macCommands, "scripts/manage-macos-service.mjs");
 if (windows) {
   files.push(
     "打开 SMB.cmd",
@@ -79,6 +81,17 @@ function copyRuntimeDependencies(directory) {
 }
 
 async function smokeTest(directory) {
+  if (platform === "macos") {
+    for (const command of macCommands) {
+      const wrapper = path.join(directory, command);
+      accessSync(wrapper, constants.X_OK);
+      execFileSync("/bin/zsh", ["-n", wrapper]);
+    }
+    const xml = execFileSync(process.execPath, ["scripts/install-macos-service.mjs", "--tunnel", "--print"], {
+      cwd: directory
+    });
+    execFileSync("/usr/bin/plutil", ["-lint", "-"], { input: xml });
+  }
   if (windows) {
     for (const file of files.filter((name) => name.endsWith(".cmd"))) readFileSync(path.join(directory, file));
   }

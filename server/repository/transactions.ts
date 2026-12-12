@@ -1,3 +1,4 @@
+import { nextIsoAfter } from "../next-iso-after";
 import { randomUUID } from "node:crypto";
 import type {
   Category,
@@ -145,7 +146,7 @@ export abstract class TransactionLedger extends CategoryLedger {
             accountAmountMinor: next.accountAmountMinor
           })
         : { accountId: next.accountId ?? null, accountAmountMinor: next.accountAmountMinor ?? null };
-      const updatedAt = new Date().toISOString();
+      const updatedAt = nextIsoAfter(current.updatedAt);
       const result = expectedUpdatedAt
         ? this.database
             .prepare(
@@ -193,7 +194,7 @@ export abstract class TransactionLedger extends CategoryLedger {
       throw new ConflictError("这笔账已经在其他设备上更新，请刷新后重试");
     }
     return this.savepoint(() => {
-      const now = new Date().toISOString();
+      const now = nextIsoAfter(current.updatedAt);
       const result = expectedUpdatedAt
         ? this.database
             .prepare(
@@ -219,7 +220,7 @@ export abstract class TransactionLedger extends CategoryLedger {
       if (current.accountId) this.funds?.restoreHistoricalAccount(current.accountId);
       this.database
         .prepare("UPDATE transactions SET deleted_at = NULL, updated_at = ? WHERE id = ?")
-        .run(new Date().toISOString(), id);
+        .run(nextIsoAfter(current.updatedAt), id);
       this.funds?.reconcileTransaction(id);
       this.audit(actor, "transaction.restore", "transaction", id);
       return this.getTransaction(id);

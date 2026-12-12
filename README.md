@@ -62,7 +62,7 @@
 
 **Mac mini 常驻与 Windows 迁移**
 
-macOS 可设置开机自启，供手机和 AI 客户端访问。照 [Mac mini 部署与迁移指南](docs/DEPLOYMENT-MACOS.md) 完成从 Windows 的快照演练和正式切换。
+macOS 安装系统服务后，可在 Finder 的 `macOS/` 目录双击「开启SMB」「完全关闭SMB」或「查看状态」，同时管理账本和可选的专用 Cloudflare 隧道。照 [Mac mini 部署与迁移指南](docs/DEPLOYMENT-MACOS.md) 完成从 Windows 的快照演练和正式切换。
 
 **已构建的发布包**
 

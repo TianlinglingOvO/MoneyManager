@@ -6,7 +6,6 @@ import {
   normalizeAccountName,
   hashRequest,
   nextIsoAfter,
-  isoNow,
   type AccountPatchInput,
   type RefundInput,
   type SourceType,
@@ -254,7 +253,7 @@ export class FundsService extends AdjustmentFunds {
       refundAccountId = refundAccount.id;
     }
     return this.savepoint(() => {
-      const now = isoNow();
+      const now = nextIsoAfter(input.expectedUpdatedAt);
       const result = this.database
         .prepare(
           `UPDATE transactions SET refunded_at = ?, refund_account_id = ?, updated_at = ?
@@ -307,7 +306,7 @@ export class FundsService extends AdjustmentFunds {
       throw new ConflictError("订阅续费日期后来已经改变，不能撤销退款");
     }
     return this.savepoint(() => {
-      const now = isoNow();
+      const now = nextIsoAfter(input.expectedUpdatedAt);
       const result = this.database
         .prepare(
           `UPDATE transactions SET refunded_at = NULL, refund_account_id = NULL, updated_at = ?

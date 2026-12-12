@@ -11,7 +11,7 @@
 
 ## 开机自启
 
-在应用目录，用负责运行 SMB 的普通账户执行。安装系统配置时会请求管理员权限。
+在应用目录，用负责运行 SMB 的普通账户执行。若已通过用户级 LaunchAgent 启动过同一服务，先卸载并移走旧启动项，避免端口冲突。安装系统配置时会请求管理员权限。
 
 ```sh
 npm run service:install:macos -- --node "$(command -v node)"
@@ -22,6 +22,18 @@ curl -fsS http://127.0.0.1:8788/health
 脚本会将 `com.sutady.moneybook.plist` 安装到 `/Library/LaunchDaemons`。系统在开机后加载，应用以该普通用户的权限运行并沿用 SMB 的 Node 启动器。服务的 `PATH` 包含 Homebrew 标准目录，便于调用 `age` 和 `rclone`。日志位于应用目录的 `logs/smb.log` 和 `logs/smb-error.log`。如需先检查配置，可给安装命令加 `--print`。
 
 如果配置已写入而 `launchctl` 加载失败，处理报错后，用同一账户和同一条命令重试。脚本会沿用相同的配置；若应用路径、Node 路径或账户变了，先用 `--print` 核对配置。
+
+### 日常开关
+
+安装系统服务后，在 Finder 中打开项目的 `macOS/` 文件夹，双击所需文件。打开和关闭时如提示 Password，输入 Mac 管理员密码并按回车，输入过程不显示字符。
+
+| Finder 文件 | 终端命令 | 效果 |
+| --- | --- | --- |
+| 查看状态.command | `npm run service:macos -- status` | 检查本机服务和已安装的专用隧道 |
+| 完全关闭SMB.command | `npm run service:macos -- stop` | 先停止专用隧道，再停止账本，重启后仍保持关闭。保留账本和备份 |
+| 开启SMB.command | `npm run service:macos -- start` | 先启动账本，确认身份验证后再启动已安装的专用隧道，恢复开机自启 |
+
+这些操作仅管理本目录对应的 `com.sutady.moneybook` 和 `com.sutady.moneybook.tunnel`。其他方式运行的服务和通用 cloudflared 需单独管理。关闭期间自动备份和提醒暂停。状态检查只验证本机，开通后还要从外网登录域名验证。
 
 ### 换部署目录与回退
 
@@ -56,6 +68,23 @@ sudo launchctl bootstrap system /Library/LaunchDaemons/com.sutady.moneybook.plis
 
 - **Cloudflare 控制台管理的隧道**从现有 Tunnel 获取 macOS 连接器命令，按控制台指引安装为系统服务。公共域名、Access 规则和指向 `http://127.0.0.1:8788` 的路由可以沿用。
 - **本地管理的隧道**将配置和隧道凭据安全地放入 `/etc/cloudflared`，核对凭据路径后用 `sudo cloudflared service install` 安装为开机服务。凭据和含令牌的命令仅在本机使用。 [macOS 配置模板](../deploy/cloudflared-macos.yml.example) · [Cloudflare macOS 服务指南](https://developers.cloudflare.com/tunnel/features/locally-managed-tunnels/as-a-service/macos/)
+
+### 安装 SMB 专用隧道（云端管理）
+
+在 Cloudflare 中配置受 Access 保护的主机名，服务指向本机实际地址（默认 `http://127.0.0.1:8788`）。先设置 `.env` 中的 `AUTH_MODE=cloudflare` 和验证参数并重启 SMB。确认旧主机连接器已停止，且本机没有其他服务运行同一隧道。仅在 Mac 上还没有 cloudflared 时用 Homebrew 安装它。
+
+在 zsh 中执行以下命令。按提示仅粘贴隧道令牌，不要粘贴整条安装命令。令牌文件应归当前用户所有且权限为 600。已保存令牌时跳过创建步骤，避免覆盖原文件。
+
+```zsh
+umask 077
+mkdir -p data
+read -rs 'tunnel_token?Cloudflare Tunnel token: ' && print -rn -- "$tunnel_token" > data/cloudflared.token
+unset tunnel_token
+npm run tunnel:install:macos -- --cloudflared "$(command -v cloudflared)"
+npm run service:macos -- status
+```
+
+可用 `--token-file /绝对路径` 指定其他私有令牌文件。安装器会检查本机健康接口和未登录请求是否被拒绝。使用 `--print` 仅预览配置。专用服务以当前普通用户运行，使用回环地址 `127.0.0.1:20249` 检查连接，日志为 `logs/tunnel.log` 和 `logs/tunnel-error.log`。更换目录时还需对隧道安装命令加 `--update` 并核对令牌路径。停用 Access 前先关闭并卸载专用隧道，避免公开免登录账本。
 
 迁移同一个域名前，在 Mac 本机演练。正式切换时，让原域名只有一份承接写入的账本。
 

@@ -3,18 +3,23 @@ import {
   accessSync,
   constants,
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync
 } from "node:fs";
+import { parse } from "dotenv";
 import { tmpdir, userInfo } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
 const { values } = parseArgs({
   options: {
+    tunnel: { type: "boolean" },
+    cloudflared: { type: "string" },
+    "token-file": { type: "string" },
     node: { type: "string" },
     print: { type: "boolean" },
     update: { type: "boolean" },
@@ -25,7 +30,14 @@ const projectRoot = path.resolve(import.meta.dirname, "..");
 const node = values.node ?? process.execPath;
 if (!path.isAbsolute(node)) throw new Error("--node 需要 Node.js 可执行文件的绝对路径。");
 const { username, homedir, uid } = userInfo();
-const label = "com.sutady.moneybook";
+const tunnel = values.tunnel;
+const label = tunnel ? "com.sutady.moneybook.tunnel" : "com.sutady.moneybook";
+const executable =
+  values.cloudflared ?? (process.arch === "arm64" ? "/opt/homebrew/bin/cloudflared" : "/usr/local/bin/cloudflared");
+const tokenFile = path.resolve(projectRoot, values["token-file"] ?? "data/cloudflared.token");
+if (!tunnel && (values.cloudflared || values["token-file"])) throw new Error("隧道参数需要 --tunnel。");
+if (tunnel && !path.isAbsolute(executable)) throw new Error("请提供 cloudflared 的绝对路径。");
+const logName = tunnel ? "tunnel" : "smb";
 const service = `system/${label}`;
 const destination = `/Library/LaunchDaemons/${label}.plist`;
 const previous = `${destination}.previous`;
@@ -42,6 +54,9 @@ const servicePath = [
 ];
 const escapeXml = (value) => value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
 
+const args = tunnel
+  ? [executable, "tunnel", "--no-autoupdate", "--metrics", "127.0.0.1:20249", "run", "--token-file", tokenFile]
+  : [node, launcher];
 const plist = `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -50,8 +65,7 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
   <string>${label}</string>
   <key>ProgramArguments</key>
   <array>
-    <string>${escapeXml(node)}</string>
-    <string>${escapeXml(launcher)}</string>
+    ${args.map((arg) => `<string>${escapeXml(arg)}</string>`).join("\n    ")}
   </array>
   <key>WorkingDirectory</key>
   <string>${escapeXml(projectRoot)}</string>
@@ -75,9 +89,9 @@ const plist = `<?xml version="1.0" encoding="UTF-8"?>
   <key>Umask</key>
   <integer>63</integer>
   <key>StandardOutPath</key>
-  <string>${escapeXml(path.join(logs, "smb.log"))}</string>
+  <string>${escapeXml(path.join(logs, logName + ".log"))}</string>
   <key>StandardErrorPath</key>
-  <string>${escapeXml(path.join(logs, "smb-error.log"))}</string>
+  <string>${escapeXml(path.join(logs, logName + "-error.log"))}</string>
 </dict>
 </plist>
 `;
@@ -126,7 +140,13 @@ trap cleanup EXIT
 }
 
 function validateDeployment() {
-  accessSync(node, constants.X_OK);
+  if (tunnel) {
+    accessSync(executable, constants.X_OK);
+    const stat = lstatSync(tokenFile);
+    if (!stat.isFile() || !stat.size || stat.uid !== uid || stat.mode & 0o077) {
+      throw new Error("隧道令牌应保存在当前用户独占的非空文件中，请检查文件和 chmod 600 权限。");
+    }
+  } else accessSync(node, constants.X_OK);
   for (const file of [".env", "dist/index.html", "dist-server/index.js"]) {
     if (!existsSync(path.join(projectRoot, file))) throw new Error(`部署目录缺少 ${file}。`);
   }
@@ -152,7 +172,7 @@ function replacePlist(candidate, original, savePrevious) {
   }
 }
 
-function configure() {
+async function configure() {
   if (process.platform !== "darwin") throw new Error("此安装命令只适用于 macOS。");
   if (uid === 0) throw new Error("请以运行 SMB 的普通账户执行，脚本会为系统安装步骤请求 sudo。");
   const current = existsSync(destination) ? readFileSync(destination, "utf8") : null;
@@ -161,6 +181,15 @@ function configure() {
   }
   if (values.rollback && !existsSync(previous)) throw new Error("没有可回退的开机配置。");
   if (!values.rollback) validateDeployment();
+  if (tunnel) {
+    const env = parse(readFileSync(path.join(projectRoot, ".env")));
+    if (env.AUTH_MODE !== "cloudflare") throw new Error("请先在 .env 启用 AUTH_MODE=cloudflare。");
+    const origin = "http://127.0.0.1:" + Number(env.PORT || 8788);
+    const probe = (route) => fetch(origin + route, { redirect: "error", signal: AbortSignal.timeout(3000) });
+    if (!(await probe("/health")).ok || ![401, 403].includes((await probe("/api/v1/settings")).status)) {
+      throw new Error("请先启动已启用 Cloudflare Access 的 SMB 服务。");
+    }
+  }
   const desired = values.rollback ? readFileSync(previous, "utf8") : plist;
 
   if (current === desired && isLoaded()) return;
@@ -196,7 +225,7 @@ try {
   }
   if (values.print) process.stdout.write(plist);
   else {
-    configure();
+    await configure();
     console.log(`SMB 开机服务已加载。用 sudo launchctl print ${service} 查看状态。`);
   }
 } catch (error) {
